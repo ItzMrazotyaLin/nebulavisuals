@@ -1,10 +1,12 @@
 package me.itzmr.nebulavisuals.render.engine2d.screen;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
 import me.itzmr.nebulavisuals.render.engine2d.animation.AnimationEngine;
 import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
 import me.itzmr.nebulavisuals.render.engine2d.blur.KawaseBlur;
+import me.itzmr.nebulavisuals.render.engine2d.util.GLStateBackup;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -13,6 +15,7 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.texture.GlTexture;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
 
 /**
  * Базовый класс для экранов Nebula Visuals (Главное меню, ClickGUI, HUD редакторы).
@@ -36,6 +39,7 @@ public abstract class NebulaScreen extends Screen {
 
     private final double[] cursorXBuf = new double[1];
     private final double[] cursorYBuf = new double[1];
+    private final GLStateBackup glStateBackup = new GLStateBackup();
 
     protected boolean enableBackgroundBlur = true;
     protected int blurIterations = 4;
@@ -120,6 +124,12 @@ public abstract class NebulaScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        if (!RenderSystem.isOnRenderThread() || client == null || client.getWindow() == null
+                || this.width <= 0 || this.height <= 0
+                || client.getWindow().getFramebufferWidth() <= 0
+                || client.getWindow().getFramebufferHeight() <= 0) {
+            return;
+        }
         updateViewportMetrics();
         float dt = AnimationEngine.updateDelta();
         onTickAnimations(dt);
@@ -129,28 +139,44 @@ public abstract class NebulaScreen extends Screen {
 
         RenderBatch2D batch = NebulaRenderEngine.getBatch();
         KawaseBlur blur = NebulaRenderEngine.getBlur();
-
-        int blurredTex = 0;
-        if (enableBackgroundBlur && client != null && client.getFramebuffer() != null) {
-            int fbTexture = 0;
-            if (client.getFramebuffer().getColorAttachment() instanceof GlTexture glTexture) {
-                fbTexture = glTexture.getGlId();
-            }
-
-            if (fbTexture != 0) {
-                blurredTex = blur.renderBlur(fbTexture, framebufferWidth, framebufferHeight, blurIterations, blurOffset);
-            }
+        if (batch == null) {
+            return;
         }
 
-        batch.begin(canvasWidth, canvasHeight, uiScale);
+        glStateBackup.push();
+        try {
+            int blurredTex = 0;
+            if (enableBackgroundBlur && blur != null && client.getFramebuffer() != null) {
+                int fbTexture = 0;
+                if (client.getFramebuffer().getColorAttachment() instanceof GlTexture glTexture
+                        && !glTexture.isClosed()) {
+                    int candidateId = glTexture.getGlId();
+                    if (candidateId > 0 && GL11.glIsTexture(candidateId)) {
+                        fbTexture = candidateId;
+                    }
+                }
 
-        if (blurredTex != 0) {
-            batch.drawTexturedRect(blurredTex, 0, 0, canvasWidth, canvasHeight, 0.0f, 1.0f, 1.0f, 0.0f, blurTint);
+                if (fbTexture > 0) {
+                    blurredTex = blur.renderBlur(fbTexture, framebufferWidth, framebufferHeight, blurIterations, blurOffset);
+                    if (blurredTex <= 0 || !GL11.glIsTexture(blurredTex)) {
+                        blurredTex = 0;
+                    }
+                }
+            }
+
+            batch.begin(canvasWidth, canvasHeight, uiScale);
+            try {
+                if (blurredTex != 0) {
+                    batch.drawTexturedRect(blurredTex, 0, 0, canvasWidth, canvasHeight, 0.0f, 1.0f, 1.0f, 0.0f, blurTint);
+                }
+
+                onRender(batch, vMouseX, vMouseY, dt);
+            } finally {
+                batch.end();
+            }
+        } finally {
+            glStateBackup.pop();
         }
-
-        onRender(batch, vMouseX, vMouseY, dt);
-
-        batch.end();
     }
 
     // =========================================================================

@@ -27,7 +27,7 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 /**
  * Плавная анимация открытия/закрытия списка игроков ({@code Tab}) по кривой {@code EaseOutCubic}
- * и автоматическое смещение ниже {@code Watermark}, чтобы элементы не перекрывались.
+ * и автоматическое смещение ниже {@code Watermark}.
  */
 @Mixin(PlayerListHud.class)
 public class PlayerListHudMixin implements PlayerListHudAccess {

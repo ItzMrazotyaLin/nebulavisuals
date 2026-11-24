@@ -1,5 +1,6 @@
 package me.itzmr.nebulavisuals.render.engine2d.screen;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.ConfigManager;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
@@ -13,6 +14,7 @@ import me.itzmr.nebulavisuals.render.engine2d.blur.KawaseBlur;
 import me.itzmr.nebulavisuals.render.engine2d.font.FontRenderer;
 import me.itzmr.nebulavisuals.render.engine2d.font.MsdfFont;
 import me.itzmr.nebulavisuals.render.engine2d.util.ColorUtil;
+import me.itzmr.nebulavisuals.render.engine2d.util.GLStateBackup;
 import me.itzmr.nebulavisuals.render.engine2d.util.IconAtlas;
 import me.itzmr.nebulavisuals.render.engine2d.util.Texture2D;
 import net.minecraft.client.gui.DrawContext;
@@ -20,6 +22,7 @@ import net.minecraft.client.texture.GlTexture;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -50,6 +53,7 @@ public class ClickGuiScreen extends NebulaScreen {
         VISUALS("Visuals", IconAtlas.Icon.VISIBILITY),
         HUD("HUD", IconAtlas.Icon.HUD),
         UTILITIES("Utilities", IconAtlas.Icon.PALETTE),
+        FUN("Fun", IconAtlas.Icon.FUN),
         SETTINGS("Settings", IconAtlas.Icon.SETTINGS),
         OPTIMIZATION("Optimization", IconAtlas.Icon.BOLT),
         CONFIGS("Configs", IconAtlas.Icon.FOLDER),
@@ -64,7 +68,7 @@ public class ClickGuiScreen extends NebulaScreen {
         }
     }
 
-    private static final UiTab[] TOP_TABS = {UiTab.VISUALS, UiTab.HUD, UiTab.UTILITIES};
+    private static final UiTab[] TOP_TABS = {UiTab.VISUALS, UiTab.HUD, UiTab.UTILITIES, UiTab.FUN};
     private static final UiTab[] BOTTOM_TABS = {UiTab.SETTINGS, UiTab.OPTIMIZATION, UiTab.CONFIGS, UiTab.ABOUT};
 
     // Адаптивная геометрия окна (максимум 760x520 в равномерных canvas-координатах)
@@ -110,6 +114,11 @@ public class ClickGuiScreen extends NebulaScreen {
     private boolean accentPickerExpanded = false;
     private float accentPickerAnim = 0.0f;
     private boolean draggingColorHue = false;
+    private ColorSetting expandedModuleColor = null;
+    private ColorSetting draggingModuleColor = null;
+    private int draggingModuleColorChannel = -1;
+    private float colorTrackStartX = 0.0f;
+    private float colorTrackSpanW = 100.0f;
 
     // Состояние менеджера конфигураций (вкладка Configs)
     private String newConfigName = "";
@@ -133,6 +142,7 @@ public class ClickGuiScreen extends NebulaScreen {
     private record CachedDescTrim(float maxWidth, MsdfFont font, String rawDesc, String trimmed) {}
     private final Map<VisualModule, CachedDescTrim> descTrimCache = new IdentityHashMap<>();
     private final Map<UiTab, List<VisualModule>> tabModulesCache = new EnumMap<>(UiTab.class);
+    private final GLStateBackup glStateBackup = new GLStateBackup();
 
     public ClickGuiScreen() {
         super(Text.literal("NebulaVisuals"));
@@ -211,6 +221,9 @@ public class ClickGuiScreen extends NebulaScreen {
     @Override
     public void resize(int width, int height) {
         super.resize(width, height);
+        if (width <= 0 || height <= 0 || !RenderSystem.isOnRenderThread()) {
+            return;
+        }
         if (NebulaRenderEngine.isInitialized()) {
             KawaseBlur blur = NebulaRenderEngine.getBlur();
             if (blur != null && framebufferWidth > 0 && framebufferHeight > 0) {
@@ -221,7 +234,16 @@ public class ClickGuiScreen extends NebulaScreen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        if (!RenderSystem.isOnRenderThread() || client == null || client.getWindow() == null
+                || this.width <= 0 || this.height <= 0
+                || client.getWindow().getFramebufferWidth() <= 0
+                || client.getWindow().getFramebufferHeight() <= 0) {
+            return;
+        }
         updateViewportMetrics();
+        if (framebufferWidth <= 0 || framebufferHeight <= 0 || canvasWidth <= 0.0f || canvasHeight <= 0.0f) {
+            return;
+        }
 
         float dt = AnimationEngine.updateDelta();
         onTickAnimations(dt);
@@ -231,55 +253,73 @@ public class ClickGuiScreen extends NebulaScreen {
 
         RenderBatch2D batch = NebulaRenderEngine.getBatch();
         KawaseBlur blur = NebulaRenderEngine.getBlur();
+        if (batch == null) {
+            return;
+        }
 
         float progress = Math.clamp(openAnim.getValue(), 0.0f, 1.0f);
         float scale = 0.95f + 0.05f * progress;
 
-        // 1. Рендер двойного KawaseBlur (2 статических ping-pong FBO 1/4 разрешения + glBlitFramebuffer)
-        int deepBlurredTex = 0;
-        int lightBlurredTex = 0;
-        float blurStrength = ClientSettings.getBlurStrength();
-        float blurFade = blurStrength <= 0.01f ? 0.0f : Math.clamp(blurStrength / 0.25f, 0.0f, 1.0f);
-        if (progress > 0.005f && blurFade > 0.001f && client != null && client.getFramebuffer() != null
-                && framebufferWidth > 0 && framebufferHeight > 0) {
-            int fbTexture = 0;
-            if (client.getFramebuffer().getColorAttachment() instanceof GlTexture glTexture) {
-                fbTexture = glTexture.getGlId();
+        glStateBackup.push();
+        try {
+            // 1. Рендер двойного KawaseBlur (2 статических ping-pong FBO 1/4 разрешения + glBlitFramebuffer)
+            int deepBlurredTex = 0;
+            int lightBlurredTex = 0;
+            float blurStrength = ClientSettings.getBlurStrength();
+            float blurFade = blurStrength <= 0.01f ? 0.0f : Math.clamp(blurStrength / 0.25f, 0.0f, 1.0f);
+            if (progress > 0.005f && blurFade > 0.001f && blur != null && client.getFramebuffer() != null) {
+                int fbTexture = 0;
+                if (client.getFramebuffer().getColorAttachment() instanceof GlTexture glTexture
+                        && !glTexture.isClosed()) {
+                    int candidateId = glTexture.getGlId();
+                    if (candidateId > 0 && GL11.glIsTexture(candidateId)) {
+                        fbTexture = candidateId;
+                    }
+                }
+
+                if (fbTexture > 0) {
+                    float lightOff = Math.clamp(LIGHT_BLUR_OFFSET * blurStrength, 0.2f, 2.5f);
+                    float deepOff = Math.clamp(DEEP_BLUR_OFFSET * blurStrength, 0.35f, 5.5f);
+                    deepBlurredTex = blur.renderDualBlur(
+                            fbTexture, framebufferWidth, framebufferHeight,
+                            LIGHT_BLUR_PASSES, lightOff,
+                            DEEP_BLUR_PASSES, deepOff
+                    );
+                    lightBlurredTex = blur.getLightTextureId();
+                    if (deepBlurredTex <= 0 || !GL11.glIsTexture(deepBlurredTex)) {
+                        deepBlurredTex = 0;
+                    }
+                    if (lightBlurredTex <= 0 || !GL11.glIsTexture(lightBlurredTex)) {
+                        lightBlurredTex = 0;
+                    }
+                }
             }
 
-            if (fbTexture != 0) {
-                float lightOff = Math.clamp(LIGHT_BLUR_OFFSET * blurStrength, 0.2f, 2.5f);
-                float deepOff = Math.clamp(DEEP_BLUR_OFFSET * blurStrength, 0.35f, 5.5f);
-                deepBlurredTex = blur.renderDualBlur(
-                        fbTexture, framebufferWidth, framebufferHeight,
-                        LIGHT_BLUR_PASSES, lightOff,
-                        DEEP_BLUR_PASSES, deepOff
-                );
-                lightBlurredTex = blur.getLightTextureId();
+            // 2. Отрисовка фонового лёгкого блюра, затем стеклянного окна и интерфейса в равномерном canvas
+            batch.begin(canvasWidth, canvasHeight, uiScale);
+            try {
+                if (progress > 0.005f) {
+                    if (lightBlurredTex != 0 && blurFade > 0.001f) {
+                        float lightAlpha = progress * Math.min(1.0f, blurStrength) * blurFade;
+                        batch.drawTexturedRect(
+                                lightBlurredTex,
+                                0.0f, 0.0f, canvasWidth, canvasHeight,
+                                0.0f, 1.0f, 1.0f, 0.0f,
+                                ColorUtil.argb((int) (185 * lightAlpha), 255, 255, 255)
+                        );
+                    }
+                    float uiOpacity = ClientSettings.getUiOpacity();
+                    batch.drawRect(0.0f, 0.0f, canvasWidth, canvasHeight,
+                            ColorUtil.argb((int) (40.0f * progress * Math.clamp(0.4f + 0.6f * blurFade * uiOpacity, 0.35f, 1.0f)), 6, 8, 12));
+
+                    renderGlassWindow(batch, blur, deepBlurredTex, blurFade, vMouseX, vMouseY, scale, progress);
+                }
+            } finally {
+                batch.end();
             }
+        } finally {
+            glStateBackup.pop();
         }
-
-        // 2. Отрисовка фонового лёгкого блюра, затем стеклянного окна и интерфейса в равномерном canvas
-        batch.begin(canvasWidth, canvasHeight, uiScale);
-
-        if (progress > 0.005f) {
-            if (lightBlurredTex != 0 && blurFade > 0.001f) {
-                float lightAlpha = progress * Math.min(1.0f, blurStrength) * blurFade;
-                batch.drawTexturedRect(
-                        lightBlurredTex,
-                        0.0f, 0.0f, canvasWidth, canvasHeight,
-                        0.0f, 1.0f, 1.0f, 0.0f,
-                        ColorUtil.argb((int) (185 * lightAlpha), 255, 255, 255)
-                );
-            }
-            float uiOpacity = ClientSettings.getUiOpacity();
-            batch.drawRect(0.0f, 0.0f, canvasWidth, canvasHeight,
-                    ColorUtil.argb((int) (40.0f * progress * Math.clamp(0.4f + 0.6f * blurFade * uiOpacity, 0.35f, 1.0f)), 6, 8, 12));
-
-            renderGlassWindow(batch, blur, deepBlurredTex, blurFade, vMouseX, vMouseY, scale, progress);
-        }
-
-        batch.end();
     }
 
     @Override
@@ -354,9 +394,11 @@ public class ClickGuiScreen extends NebulaScreen {
         float boxPadY = winH < 360.0f ? 6.0f : 11.0f;
         float btnGap = winH < 360.0f ? 4.0f : 7.0f;
 
-        // 7 кнопок (3 в верхнем блоке, 4 в нижнем блоке)
-        float availForBtns = winH - outerPad * 2.0f - brandH - sectionGap * 2.0f - boxPadY * 4.0f - btnGap * 5.0f;
-        float btnH = Math.clamp(availForBtns / 7.0f, 18.0f, 35.0f);
+        // Динамический расчёт под 8 вкладок (TOP_TABS + BOTTOM_TABS)
+        int totalBtns = TOP_TABS.length + BOTTOM_TABS.length;
+        int totalGaps = (TOP_TABS.length - 1) + (BOTTOM_TABS.length - 1);
+        float availForBtns = winH - outerPad * 2.0f - brandH - sectionGap * 2.0f - boxPadY * 4.0f - btnGap * totalGaps;
+        float btnH = Math.clamp(availForBtns / totalBtns, 18.0f, 35.0f);
 
         float footBoxH = boxPadY * 2.0f + btnH * BOTTOM_TABS.length + btnGap * (BOTTOM_TABS.length - 1);
         float footBoxY = winY + winH - outerPad - footBoxH;
@@ -488,7 +530,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 ColorUtil.withAlpha(TEXT_MUTED, alpha)
         );
 
-        // Блок 2: Верхний контейнер ("Visuals", "HUD", "Utilities")
+        // Блок 2: Верхний контейнер ("Visuals", "HUD", "Utilities", "Fun")
         drawGlassSection(batch, layout.cardX, layout.catBoxY, layout.cardW, layout.catBoxH, 16.0f, cx, cy, scale, alpha);
 
         float btnY = layout.catBoxY + layout.boxPadY;
@@ -622,7 +664,7 @@ public class ClickGuiScreen extends NebulaScreen {
             switch (currentTab) {
                 case SETTINGS -> renderSettingsTab(batch, zoneX, zoneY, zoneW, zoneH, cx, cy, scale, alpha, mx, my);
                 case CONFIGS -> renderConfigsTab(batch, zoneX, zoneY, zoneW, zoneH, cx, cy, scale, alpha, mx, my);
-                case VISUALS, HUD, UTILITIES, OPTIMIZATION -> renderModulesTab(batch, zoneX, zoneY, zoneW, zoneH, cx, cy, scale, alpha, mx, my);
+                case VISUALS, HUD, UTILITIES, FUN, OPTIMIZATION -> renderModulesTab(batch, zoneX, zoneY, zoneW, zoneH, cx, cy, scale, alpha, mx, my);
                 default -> {}
             }
         }
@@ -1646,42 +1688,7 @@ public class ClickGuiScreen extends NebulaScreen {
             float drawerAlpha = alpha * accentPickerAnim;
 
             // Тонкая полоса оттенка (Hue)
-            int[] hueStops = {
-                    0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000
-            };
-            float segW = g.hueW / 6.0f;
-            for (int i = 0; i < 6; i++) {
-                int cLeft = ColorUtil.withAlpha(hueStops[i], drawerAlpha);
-                int cRight = ColorUtil.withAlpha(hueStops[i + 1], drawerAlpha);
-                batch.drawGradientRect(
-                        scaleX(g.hueX + segW * i, cx, scale),
-                        scaleY(g.hueY, cy, scale),
-                        segW * scale + 0.5f,
-                        g.hueH * scale,
-                        cLeft, cRight, cRight, cLeft
-                );
-            }
-            batch.drawOutlineRoundedRect(
-                    scaleX(g.hueX, cx, scale),
-                    scaleY(g.hueY, cy, scale),
-                    g.hueW * scale,
-                    g.hueH * scale,
-                    3.0f * scale,
-                    1.0f * scale,
-                    ColorUtil.argb((int) (40 * drawerAlpha), 255, 255, 255)
-            );
-
-            float hueKnobX = g.hueX + ClientSettings.getAccentHue() * g.hueW;
-            batch.drawRoundedRectWithOutline(
-                    scaleX(hueKnobX - 3.5f, cx, scale),
-                    scaleY(g.hueY - 2.0f, cy, scale),
-                    7.0f * scale,
-                    (g.hueH + 4.0f) * scale,
-                    3.5f * scale,
-                    ColorUtil.withAlpha(TEXT_WHITE, drawerAlpha),
-                    1.0f * scale,
-                    ColorUtil.argb((int) (110 * drawerAlpha), 0, 0, 0)
-            );
+            renderHueBar(batch, g.hueX, g.hueY, g.hueW, g.hueH, ClientSettings.getAccentHue(), cx, cy, scale, drawerAlpha);
 
             renderSliderSetting(batch, ClientSettings.getAccentSaturationSetting(),
                     g.listX + 16.0f, g.satSliderY, g.listW - 32.0f, cx, cy, scale, drawerAlpha);
@@ -1810,6 +1817,10 @@ public class ClickGuiScreen extends NebulaScreen {
     }
 
     private void updateActiveColorPicker(float mx, float winX, float winY, float winW, float winH, float sideW) {
+        if (draggingModuleColor != null && draggingModuleColorChannel >= 0) {
+            updateModuleColorChannel(mx);
+            return;
+        }
         if (currentTab != UiTab.SETTINGS || !draggingColorHue) return;
         float zoneX = winX + sideW + CONTENT_PAD;
         float zoneY = winY + CONTENT_PAD;
@@ -1819,6 +1830,90 @@ public class ClickGuiScreen extends NebulaScreen {
 
         float hue = Math.clamp((mx - g.hueX) / Math.max(1.0f, g.hueW), 0.0f, 1.0f);
         ClientSettings.setAccentHsb(hue, ClientSettings.getAccentSat(), ClientSettings.getAccentBri());
+    }
+
+    private void updateModuleColorChannel(float mx) {
+        if (draggingModuleColor == null) return;
+        float t = Math.clamp((mx - colorTrackStartX) / Math.max(1.0f, colorTrackSpanW), 0.0f, 1.0f);
+        float[] hsb = ClientSettings.argbToHsb(draggingModuleColor.getValue());
+        if (draggingModuleColorChannel == 0) hsb[0] = t;
+        else if (draggingModuleColorChannel == 1) hsb[1] = t;
+        else if (draggingModuleColorChannel == 2) hsb[2] = t;
+        draggingModuleColor.setRainbow(false);
+        draggingModuleColor.setValue(ClientSettings.hsbToArgb(hsb[0], hsb[1], hsb[2]));
+    }
+
+    private void renderHueBar(RenderBatch2D batch, float x, float y, float w, float h, float hueNorm,
+                              float cx, float cy, float scale, float alpha) {
+        int[] hueStops = {
+                0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000
+        };
+        float segW = w / 6.0f;
+        for (int i = 0; i < 6; i++) {
+            int cLeft = ColorUtil.withAlpha(hueStops[i], alpha);
+            int cRight = ColorUtil.withAlpha(hueStops[i + 1], alpha);
+            batch.drawGradientRect(
+                    scaleX(x + segW * i, cx, scale),
+                    scaleY(y, cy, scale),
+                    segW * scale + 0.5f,
+                    h * scale,
+                    cLeft, cRight, cRight, cLeft
+            );
+        }
+        batch.drawOutlineRoundedRect(
+                scaleX(x, cx, scale),
+                scaleY(y, cy, scale),
+                w * scale,
+                h * scale,
+                3.0f * scale,
+                1.0f * scale,
+                ColorUtil.argb((int) (40 * alpha), 255, 255, 255)
+        );
+        float knobX = x + Math.clamp(hueNorm, 0.0f, 1.0f) * w;
+        batch.drawRoundedRectWithOutline(
+                scaleX(knobX - 3.5f, cx, scale),
+                scaleY(y - 2.0f, cy, scale),
+                7.0f * scale,
+                (h + 4.0f) * scale,
+                3.5f * scale,
+                ColorUtil.withAlpha(TEXT_WHITE, alpha),
+                1.0f * scale,
+                ColorUtil.argb((int) (110 * alpha), 0, 0, 0)
+        );
+    }
+
+    private void renderGradientStrip(RenderBatch2D batch, float x, float y, float w, float h,
+                                     int leftArgb, int rightArgb, float norm,
+                                     float cx, float cy, float scale, float alpha) {
+        int cL = ColorUtil.withAlpha(leftArgb, alpha);
+        int cR = ColorUtil.withAlpha(rightArgb, alpha);
+        batch.drawGradientRect(
+                scaleX(x, cx, scale),
+                scaleY(y, cy, scale),
+                w * scale,
+                h * scale,
+                cL, cR, cR, cL
+        );
+        batch.drawOutlineRoundedRect(
+                scaleX(x, cx, scale),
+                scaleY(y, cy, scale),
+                w * scale,
+                h * scale,
+                3.0f * scale,
+                1.0f * scale,
+                ColorUtil.argb((int) (40 * alpha), 255, 255, 255)
+        );
+        float knobX = x + Math.clamp(norm, 0.0f, 1.0f) * w;
+        batch.drawRoundedRectWithOutline(
+                scaleX(knobX - 3.5f, cx, scale),
+                scaleY(y - 2.0f, cy, scale),
+                7.0f * scale,
+                (h + 4.0f) * scale,
+                3.5f * scale,
+                ColorUtil.withAlpha(TEXT_WHITE, alpha),
+                1.0f * scale,
+                ColorUtil.argb((int) (110 * alpha), 0, 0, 0)
+        );
     }
 
     private void renderModulesTab(RenderBatch2D batch, float zoneX, float zoneY, float zoneW, float zoneH,
@@ -1941,6 +2036,17 @@ public class ClickGuiScreen extends NebulaScreen {
             }
         }
 
+        if (modules.isEmpty()) {
+            FontRenderer.drawCenteredText(
+                    batch,
+                    LocalizationManager.tr("modules.coming_soon"),
+                    scaleX(listX + listW * 0.5f, cx, scale),
+                    scaleY(listY + listH * 0.45f, cy, scale),
+                    14.0f * scale,
+                    ColorUtil.withAlpha(TEXT_MUTED, alpha)
+            );
+        }
+
         batch.endScissor();
 
         if (maxScroll > 0.0f) {
@@ -1975,6 +2081,7 @@ public class ClickGuiScreen extends NebulaScreen {
     private float getSettingRowHeight(Setting<?> s) {
         if (s instanceof BooleanSetting) return 32.0f;
         if (s instanceof SliderSetting) return 42.0f;
+        if (s instanceof ColorSetting cs && cs == expandedModuleColor) return 76.0f;
         return 34.0f;
     }
 
@@ -2461,13 +2568,30 @@ public class ClickGuiScreen extends NebulaScreen {
         float chipH = 18.0f * scale;
         float chipX = scaleX(x + w - 4.0f, cx, scale) - chipW;
         float chipY = scaleY(y + 6.0f, cy, scale);
+        int border = (cs == expandedModuleColor)
+                ? ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                : ColorUtil.argb((int) (45 * alpha), 255, 255, 255);
 
         batch.drawRoundedRectWithOutline(
                 chipX, chipY, chipW, chipH, 6.0f * scale,
                 ColorUtil.withAlpha(cs.getValue(), alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (45 * alpha), 255, 255, 255)
+                border
         );
+
+        if (cs == expandedModuleColor) {
+            float barX = x + 4.0f;
+            float barW = Math.max(60.0f, w - 8.0f);
+            float barH = 8.0f;
+            float[] hsb = ClientSettings.argbToHsb(cs.getValue());
+            renderHueBar(batch, barX, y + 32.0f, barW, barH, hsb[0], cx, cy, scale, alpha);
+            int grayAtBri = ClientSettings.hsbToArgb(hsb[0], 0.0f, Math.max(0.25f, hsb[2]));
+            int pureAtBri = ClientSettings.hsbToArgb(hsb[0], 1.0f, Math.max(0.25f, hsb[2]));
+            renderGradientStrip(batch, barX, y + 45.0f, barW, barH, grayAtBri, pureAtBri, hsb[1], cx, cy, scale, alpha);
+            int dark = 0xFF101018;
+            int full = ClientSettings.hsbToArgb(hsb[0], hsb[1], 1.0f);
+            renderGradientStrip(batch, barX, y + 58.0f, barW, barH, dark, full, hsb[2], cx, cy, scale, alpha);
+        }
     }
 
     private void renderColorSettingTexts(RenderBatch2D batch, ColorSetting cs, float x, float y, float w,
@@ -2479,6 +2603,17 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleY(y + 7.0f, cy, scale),
                 12.0f * scale,
                 ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+        );
+        String hex = cs.getHex();
+        float hexW = FontRenderer.getWidth(hex, 10.5f * scale);
+        float chipX = scaleX(x + w - 4.0f, cx, scale) - 38.0f * scale;
+        FontRenderer.drawText(
+                batch,
+                hex,
+                chipX - hexW - 8.0f * scale,
+                scaleY(y + 8.0f, cy, scale),
+                10.5f * scale,
+                ColorUtil.withAlpha(TEXT_MUTED, alpha)
         );
     }
 
@@ -2577,6 +2712,9 @@ public class ClickGuiScreen extends NebulaScreen {
                 }
                 case UTILITIES -> {
                     if (c == Category.UTILITIES || c == Category.WORLD || c == Category.VIEWMODEL || c == Category.SETTINGS) result.add(m);
+                }
+                case FUN -> {
+                    if (c == Category.FUN) result.add(m);
                 }
                 case OPTIMIZATION -> {
                     if (c == Category.OPTIMIZATION) result.add(m);
@@ -2784,7 +2922,7 @@ public class ClickGuiScreen extends NebulaScreen {
             curSetY += 42.0f;
         }
 
-        // Переключатель языка интерфейса (Авто / Русский / English)
+        // Переключатель языка интерфейса (Русский / English)
         LangTrackLayout langLayout = computeLanguageTrackLayout(g);
         for (LangSegment seg : langLayout.segments) {
             if (isInside(mx, my, seg.x, seg.y, seg.w, seg.h)) {
@@ -2803,6 +2941,9 @@ public class ClickGuiScreen extends NebulaScreen {
             activeSlider = null;
             stopListeningKeybind();
             draggingColorHue = false;
+            expandedModuleColor = null;
+            draggingModuleColor = null;
+            draggingModuleColorChannel = -1;
             configInputFocused = false;
             renamingConfigName = null;
             renameBuffer = "";
@@ -3101,7 +3242,7 @@ public class ClickGuiScreen extends NebulaScreen {
                             bs.toggle();
                             return true;
                         }
-                        curSetY += 32.0f;
+                        curSetY += getSettingRowHeight(bs);
                     } else if (s instanceof SliderSetting ss) {
                         float trackY = curSetY + 23.0f;
                         if (my >= trackY - 6.0f && my <= trackY + 14.0f) {
@@ -3146,11 +3287,26 @@ public class ClickGuiScreen extends NebulaScreen {
                         }
                         curSetY += 34.0f;
                     } else if (s instanceof ColorSetting cs) {
-                        if (my >= curSetY && my <= curSetY + 34.0f) {
-                            cs.setRainbow(!cs.isRainbow());
+                        float rowH = getSettingRowHeight(cs);
+                        if (my >= curSetY && my <= curSetY + 30.0f) {
+                            if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                                cs.setRainbow(!cs.isRainbow());
+                            } else if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                                expandedModuleColor = (expandedModuleColor == cs) ? null : cs;
+                            }
                             return true;
                         }
-                        curSetY += 34.0f;
+                        if (cs == expandedModuleColor && button == GLFW.GLFW_MOUSE_BUTTON_LEFT
+                                && my > curSetY + 28.0f && my <= curSetY + rowH) {
+                            colorTrackStartX = listX + 20.0f;
+                            colorTrackSpanW = Math.max(60.0f, listW - 40.0f);
+                            int ch = (my <= curSetY + 43.0f) ? 0 : (my <= curSetY + 56.0f ? 1 : 2);
+                            draggingModuleColor = cs;
+                            draggingModuleColorChannel = ch;
+                            updateModuleColorChannel(mx);
+                            return true;
+                        }
+                        curSetY += rowH;
                     }
                 }
             }
@@ -3165,6 +3321,11 @@ public class ClickGuiScreen extends NebulaScreen {
         boolean handled = false;
         if (draggingColorHue) {
             draggingColorHue = false;
+            handled = true;
+        }
+        if (draggingModuleColor != null) {
+            draggingModuleColor = null;
+            draggingModuleColorChannel = -1;
             handled = true;
         }
         if (activeSlider != null) {

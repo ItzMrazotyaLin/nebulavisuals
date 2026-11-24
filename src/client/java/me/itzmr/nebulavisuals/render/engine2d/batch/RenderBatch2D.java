@@ -8,6 +8,7 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL33;
@@ -110,17 +111,31 @@ public class RenderBatch2D implements AutoCloseable {
     }
 
     private void initWhiteTexture() {
+        int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        whiteTextureId = GL11.glGenTextures();
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, whiteTextureId);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            ByteBuffer pixel = stack.malloc(4);
-            pixel.put((byte) 255).put((byte) 255).put((byte) 255).put((byte) 255).flip();
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 1, 1, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixel);
+        int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int prevPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        int prevAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+
+        try {
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+
+            whiteTextureId = GL11.glGenTextures();
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, whiteTextureId);
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                ByteBuffer pixel = stack.malloc(4);
+                pixel.put((byte) 255).put((byte) 255).put((byte) 255).put((byte) 255).flip();
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 1, 1, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixel);
+            }
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        } finally {
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, prevAlign);
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
+            GL13.glActiveTexture(prevActive);
         }
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
     }
 
     /**
@@ -155,9 +170,10 @@ public class RenderBatch2D implements AutoCloseable {
         // Перенаправляем рендер напрямую в цветовую текстуру главного Framebuffer Minecraft (1.21.11 GpuTexture),
         // чтобы результат не затирался ванильным blitToScreen() / presentTexture() при выводе кадра в окно GLFW.
         if (client != null && client.getFramebuffer() != null) {
-            if (client.getFramebuffer().getColorAttachment() instanceof net.minecraft.client.texture.GlTexture glTexture) {
+            if (client.getFramebuffer().getColorAttachment() instanceof net.minecraft.client.texture.GlTexture glTexture
+                    && !glTexture.isClosed()) {
                 int colorTex = glTexture.getGlId();
-                if (colorTex > 0) {
+                if (colorTex > 0 && targetFbo > 0 && GL11.glIsTexture(colorTex)) {
                     GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, targetFbo);
                     GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, colorTex, 0);
                 }

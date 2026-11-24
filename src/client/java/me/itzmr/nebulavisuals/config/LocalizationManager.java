@@ -162,6 +162,7 @@ public final class LocalizationManager {
 
         // --- Память (чат) ---
         regUi("memory.freed", "§d[Nebula] §fFreed %d MB RAM", "§d[Nebula] §fОсвобождено %d МБ ОЗУ");
+        regUi("modules.coming_soon", "Coming soon...", "Скоро здесь появятся модули");
 
         // --- Привязки клавиш ---
         regUi("key.none", "None", "Нет");
@@ -183,7 +184,7 @@ public final class LocalizationManager {
         MODULE_DESCS_RU.put("Smooth animations for inventories, lists, chat, hotbar, creative & F5 camera", "Плавные анимации инвентаря, списков, чата, хотбара, креатива и камеры F5");
         MODULE_DESCS_RU.put("Smooth neon 3D block highlight with interpolated box sliding", "Плавная неоновая 3D-подсветка блока со скольжением рамки");
         MODULE_DESCS_RU.put("Translucent 3D gradient cone hat above head in third person", "Полупрозрачная 3D-шляпа конусом над головой в виде от третьего лица");
-        MODULE_DESCS_RU.put("World-locked procedural shader skybox with multiple cosmic patterns", "Процедурный шейдерный скайбокс с выбором космических узоров");
+        MODULE_DESCS_RU.put("6 procedural skies, smooth adaptive fog, customizable foliage & wind", "6 процедурных небес, плавный туман, кастомная растительность и ветер");
         MODULE_DESCS_RU.put("Custom translucent glowing 3D hitboxes with optional eye line & hurt flash", "Светящиеся 3D-хитбоксы с линией взгляда и вспышкой при уроне");
         MODULE_DESCS_RU.put("Glowing 3D impact spheres with gravity and block bounce", "Светящиеся 3D-частицы при ударе с гравитацией и отскоком от блоков");
         MODULE_DESCS_RU.put("Glowing 3D impact particles with shapes, gravity and block bounce", "Светящиеся 3D-частицы разных форм с гравитацией и отскоком от блоков");
@@ -217,6 +218,17 @@ public final class LocalizationManager {
         SETTING_NAMES_RU.put("Blur Strength", "Сила размытия");
         SETTING_NAMES_RU.put("Animation Speed", "Скорость анимаций");
 
+        SETTING_NAMES_RU.put("Custom Sky", "Кастомное небо");
+        SETTING_NAMES_RU.put("Sky", "Небо");
+        SETTING_NAMES_RU.put("Sky Color", "Цвет неба");
+        SETTING_NAMES_RU.put("Custom Fog", "Кастомный туман");
+        SETTING_NAMES_RU.put("Fog Color", "Цвет тумана");
+        SETTING_NAMES_RU.put("Custom Foliage", "Кастомная растительность");
+        SETTING_NAMES_RU.put("Foliage Color", "Цвет растительности");
+        SETTING_NAMES_RU.put("Shade Variation", "Разнообразие оттенков");
+        SETTING_NAMES_RU.put("Wind", "Ветер");
+
+        SETTING_NAMES_RU.put("Affect Others", "Другие игроки");
         SETTING_NAMES_RU.put("Amount", "Количество");
         SETTING_NAMES_RU.put("Animation", "Анимация");
         SETTING_NAMES_RU.put("Armor Stands", "Стойки для брони");

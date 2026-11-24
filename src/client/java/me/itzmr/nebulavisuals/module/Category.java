@@ -10,6 +10,7 @@ public enum Category {
     WORLD("World", "Sky, ambient lighting & environment"),
     VIEWMODEL("ViewModel", "Custom hand & held item positioning"),
     UTILITIES("Utilities", "Movement, camera & utility helpers"),
+    FUN("Fun", "Client-side visual fun & playful player effects"),
     OPTIMIZATION("Optimization", "Client FPS, culling & render optimizations"),
     SETTINGS("Settings", "ClickGUI colors, blur & client configs");
 

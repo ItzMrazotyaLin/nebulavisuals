@@ -1,7 +1,7 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
 import me.itzmr.nebulavisuals.module.ModuleManager;
-import me.itzmr.nebulavisuals.module.visuals.CustomSkyModule;
+import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import net.minecraft.block.enums.CameraSubmersionType;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.RenderTickCounter;
@@ -9,6 +9,7 @@ import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.world.ClientWorld;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
@@ -16,10 +17,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 /**
- * Миксин {@link FogRenderer}: настройка цвета и дальности атмосферного тумана (модуль {@code CustomSky}).
+ * Миксин {@link FogRenderer}: настройка цвета (с плавным межкадровым {@code lerp}-сглаживанием)
+ * и дальности атмосферного тумана модуля {@code Atmosphere}.
  */
 @Mixin(FogRenderer.class)
 public class FogRendererMixin {
+
+    @Unique private static boolean nebulavisuals$hasSmoothedFog = false;
+    @Unique private static float nebulavisuals$smoothR = 0.0f;
+    @Unique private static float nebulavisuals$smoothG = 0.0f;
+    @Unique private static float nebulavisuals$smoothB = 0.0f;
+    @Unique private static long nebulavisuals$lastSmoothNs = 0L;
 
     @Inject(method = "getFogColor", at = @At("RETURN"), cancellable = true, require = 0)
     private void nebulavisuals$overrideFogColor(
@@ -29,21 +37,43 @@ public class FogRendererMixin {
             int viewDistance,
             float skyDarkness,
             CallbackInfoReturnable<Vector4f> cir) {
-        CustomSkyModule module = ModuleManager.getCustomSkyModule();
-        if (module == null || !module.isFogSyncEnabled()) {
+        AtmosphereModule module = ModuleManager.getAtmosphereModule();
+        if (module == null || !module.isCustomFogActive()) {
+            nebulavisuals$hasSmoothedFog = false;
             return;
         }
         if (camera == null || camera.getSubmersionType() != CameraSubmersionType.NONE) {
+            nebulavisuals$hasSmoothedFog = false;
             return;
         }
 
-        int argb = module.resolveHorizonColorArgb();
-        float r = ((argb >>> 16) & 0xFF) / 255.0f;
-        float g = ((argb >>> 8) & 0xFF) / 255.0f;
-        float b = (argb & 0xFF) / 255.0f;
+        int argb = module.resolveTargetFogColorArgb(camera, tickProgress);
+        float targetR = ((argb >>> 16) & 0xFF) / 255.0f;
+        float targetG = ((argb >>> 8) & 0xFF) / 255.0f;
+        float targetB = (argb & 0xFF) / 255.0f;
+
+        long now = System.nanoTime();
+        if (!nebulavisuals$hasSmoothedFog) {
+            nebulavisuals$smoothR = targetR;
+            nebulavisuals$smoothG = targetG;
+            nebulavisuals$smoothB = targetB;
+            nebulavisuals$lastSmoothNs = now;
+            nebulavisuals$hasSmoothedFog = true;
+        } else {
+            float dt = (now - nebulavisuals$lastSmoothNs) * 1.0e-9f;
+            if (dt > 0.0005f) {
+                float clampedDt = Math.min(dt, 0.05f);
+                float blend = 1.0f - (float) Math.exp(-clampedDt * 7.5);
+                nebulavisuals$smoothR += (targetR - nebulavisuals$smoothR) * blend;
+                nebulavisuals$smoothG += (targetG - nebulavisuals$smoothG) * blend;
+                nebulavisuals$smoothB += (targetB - nebulavisuals$smoothB) * blend;
+                nebulavisuals$lastSmoothNs = now;
+            }
+        }
+
         Vector4f original = cir.getReturnValue();
         float a = original != null ? original.w : 1.0f;
-        cir.setReturnValue(new Vector4f(r, g, b, a));
+        cir.setReturnValue(new Vector4f(nebulavisuals$smoothR, nebulavisuals$smoothG, nebulavisuals$smoothB, a));
     }
 
     @ModifyArgs(
@@ -61,15 +91,15 @@ public class FogRendererMixin {
             RenderTickCounter renderTickCounter,
             float skyDarkness,
             ClientWorld world) {
-        CustomSkyModule module = ModuleManager.getCustomSkyModule();
-        if (module == null || !module.isEnabled()) {
+        AtmosphereModule module = ModuleManager.getAtmosphereModule();
+        if (module == null || !module.isCustomFogActive()) {
             return;
         }
         if (camera != null && camera.getSubmersionType() != CameraSubmersionType.NONE) {
             return;
         }
 
-        float scale = module.fogDistance.getValue().floatValue();
+        float scale = module.resolveEffectiveFogDistance();
         if (Math.abs(scale - 1.0f) < 0.001f) {
             return;
         }

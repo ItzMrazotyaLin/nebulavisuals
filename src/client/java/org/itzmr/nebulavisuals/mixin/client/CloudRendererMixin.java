@@ -1,7 +1,7 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
 import me.itzmr.nebulavisuals.module.ModuleManager;
-import me.itzmr.nebulavisuals.module.visuals.CustomSkyModule;
+import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import net.minecraft.client.option.CloudRenderMode;
 import net.minecraft.client.render.CloudRenderer;
 import net.minecraft.util.math.Vec3d;
@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Отменяет ванильные квадратные облака при активном процедурном скайбоксе {@code CustomSky}.
+ * Отменяет ванильные квадратные облака при активном процедурном скайбоксе {@code Atmosphere}.
  */
 @Mixin(value = CloudRenderer.class, priority = 900)
 public class CloudRendererMixin {
@@ -25,8 +25,8 @@ public class CloudRendererMixin {
             long time,
             float tickProgress,
             CallbackInfo ci) {
-        CustomSkyModule module = ModuleManager.getCustomSkyModule();
-        if (module != null && module.hasCustomAtmosphere()) {
+        AtmosphereModule module = ModuleManager.getAtmosphereModule();
+        if (module != null && module.isCustomSkyActive()) {
             ci.cancel();
         }
     }

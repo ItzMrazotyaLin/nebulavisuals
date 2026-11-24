@@ -38,7 +38,7 @@ public final class BlockOverlayRenderer {
     public static void onRender3D(WorldRenderContext context, SphereBatch3D spheres, RenderBatch3D batch3D) {
         MinecraftClient client = MinecraftClient.getInstance();
         BlockOverlayModule module = ModuleManager.getBlockOverlayModule();
-        if (client == null || client.world == null || client.player == null) {
+        if (client == null || client.world == null || client.player == null || client.player.isSpectator()) {
             resetState();
             return;
         }

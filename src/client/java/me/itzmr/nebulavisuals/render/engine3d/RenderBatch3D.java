@@ -1208,7 +1208,12 @@ public final class RenderBatch3D implements AutoCloseable {
                                          int fillArgb, int edgeArgb, float edgeWidth, BlendMode blendMode) {
         if (!isDrawing || halfSize <= 0.0f) return;
         prepareState(GL11.GL_TRIANGLES, blendMode, 1.0f, 56, 108);
+        emitRotatedCubeGeometry(cx, cy, cz, halfSize, yawRad, pitchRad, fillArgb, edgeArgb, edgeWidth, true);
+    }
 
+    private void emitRotatedCubeGeometry(double cx, double cy, double cz,
+                                         float halfSize, float yawRad, float pitchRad,
+                                         int fillArgb, int edgeArgb, float edgeWidth, boolean withEdges) {
         float rx = Camera3D.relX(cx);
         float ry = Camera3D.relY(cy);
         float rz = Camera3D.relZ(cz);
@@ -1245,6 +1250,10 @@ public final class RenderBatch3D implements AutoCloseable {
         putTriangle(v100, v111, v110); putTriangle(v100, v101, v111);
         putTriangle(v010, v110, v111); putTriangle(v010, v111, v011);
         putTriangle(v000, v101, v100); putTriangle(v000, v001, v101);
+
+        if (!withEdges) {
+            return;
+        }
 
         // Подсветка всех 12 рёбер
         emitCameraQuadLine(x000, y000, z000, x100, y100, z100, edgeArgb, edgeArgb, edgeWidth);
@@ -1308,6 +1317,55 @@ public final class RenderBatch3D implements AutoCloseable {
         putTriangle(vCenter, vRight, vTail);
         putTriangle(vCenter, vTail, vLeft);
         putTriangle(vCenter, vLeft, vHead);
+    }
+
+    public void drawBillboardLeaf(double cx, double cy, double cz,
+                                  float radius, float rotRad,
+                                  float rightX, float rightY, float rightZ,
+                                  float upX, float upY, float upZ,
+                                  int coreArgb, int edgeArgb, BlendMode blendMode) {
+        if (!isDrawing || radius <= 0.0f) return;
+
+        prepareState(GL11.GL_TRIANGLES, blendMode, 1.0f, 7, 18);
+
+        float rx = Camera3D.relX(cx);
+        float ry = Camera3D.relY(cy);
+        float rz = Camera3D.relZ(cz);
+
+        float cosR = (float) Math.cos(rotRad);
+        float sinR = (float) Math.sin(rotRad);
+
+        // Повёрнутая продольная (along) и поперечная (across) оси листа
+        float axX = rightX * cosR + upX * sinR;
+        float axY = rightY * cosR + upY * sinR;
+        float axZ = rightZ * cosR + upZ * sinR;
+
+        float bxX = -rightX * sinR + upX * cosR;
+        float bxY = -rightY * sinR + upY * cosR;
+        float bxZ = -rightZ * sinR + upZ * cosR;
+
+        int vCenter = putRelativeVertex(rx, ry, rz, coreArgb);
+        int vTip = putRelativeVertex(rx + axX * (radius * 1.25f), ry + axY * (radius * 1.25f), rz + axZ * (radius * 1.25f), edgeArgb);
+        int vUR = putRelativeVertex(rx + axX * (radius * 0.35f) + bxX * (radius * 0.65f),
+                ry + axY * (radius * 0.35f) + bxY * (radius * 0.65f),
+                rz + axZ * (radius * 0.35f) + bxZ * (radius * 0.65f), edgeArgb);
+        int vLR = putRelativeVertex(rx - axX * (radius * 0.45f) + bxX * (radius * 0.55f),
+                ry - axY * (radius * 0.45f) + bxY * (radius * 0.55f),
+                rz - axZ * (radius * 0.45f) + bxZ * (radius * 0.55f), edgeArgb);
+        int vBase = putRelativeVertex(rx - axX * (radius * 1.15f), ry - axY * (radius * 1.15f), rz - axZ * (radius * 1.15f), edgeArgb);
+        int vLL = putRelativeVertex(rx - axX * (radius * 0.45f) - bxX * (radius * 0.55f),
+                ry - axY * (radius * 0.45f) - bxY * (radius * 0.55f),
+                rz - axZ * (radius * 0.45f) - bxZ * (radius * 0.55f), edgeArgb);
+        int vUL = putRelativeVertex(rx + axX * (radius * 0.35f) - bxX * (radius * 0.65f),
+                ry + axY * (radius * 0.35f) - bxY * (radius * 0.65f),
+                rz + axZ * (radius * 0.35f) - bxZ * (radius * 0.65f), edgeArgb);
+
+        putTriangle(vCenter, vTip, vUR);
+        putTriangle(vCenter, vUR, vLR);
+        putTriangle(vCenter, vLR, vBase);
+        putTriangle(vCenter, vBase, vLL);
+        putTriangle(vCenter, vLL, vUL);
+        putTriangle(vCenter, vUL, vTip);
     }
 
     public void flush() {

@@ -3,6 +3,8 @@ package me.itzmr.nebulavisuals.render.engine2d.util;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.stb.STBImage;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -55,6 +57,8 @@ public final class Texture2D implements AutoCloseable {
             int prevActiveTex = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             int prevTex2D = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            int prevPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
 
             int prevUnpackAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
             int prevUnpackRowLen = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
@@ -82,6 +86,7 @@ public final class Texture2D implements AutoCloseable {
             GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, prevUnpackSkipPx);
             GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, prevUnpackSkipRows);
 
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex2D);
             GL13.glActiveTexture(prevActiveTex);
             STBImage.stbi_image_free(image);

@@ -5,6 +5,9 @@ import me.itzmr.nebulavisuals.render.engine2d.font.MsdfFont;
 import me.itzmr.nebulavisuals.render.engine2d.font.MsdfGlyph;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -21,6 +24,7 @@ public final class IconAtlas {
         VISIBILITY(0xE8F4, 0),  // 59636: visibility (Visuals)
         HUD(0xE3B4, 0),         // 58292: center_focus_strong (HUD)
         PALETTE(0xE40A, 0),     // 58378: palette (Utilities)
+        FUN(0xEA65, 0),         // procedural cosmic sparkle (Fun)
         SETTINGS(0xE8B8, 0),    // 59576: settings (Settings)
         BOLT(0xE3E7, 0),        // 58343: bolt (Optimization)
         FOLDER(0xE2C7, 0),      // 58055: folder (Configs)
@@ -51,6 +55,7 @@ public final class IconAtlas {
 
     private static MsdfFont msdfIcons;
     private static int fallbackTexId = 0;
+    private static int funTexId = 0;
     private static boolean initialized = false;
 
     private IconAtlas() {}
@@ -69,6 +74,7 @@ public final class IconAtlas {
             System.err.println("[NebulaVisuals] WARN: Failed to load MSDF icons atlas (" + PNG_ICONS_PNG + "), generating fallback 128x64 RGBA texture: " + e.getMessage());
             createFallbackAtlas();
         }
+        createFunTexture();
     }
 
     /**
@@ -77,6 +83,21 @@ public final class IconAtlas {
     public static void drawIcon(RenderBatch2D batch, Icon icon, float centerX, float centerY, float size, float angleRad, int argbColor) {
         if (!initialized) init();
         if (icon == null || batch == null) return;
+
+        if (icon == Icon.FUN) {
+            if (funTexId == 0) {
+                createFunTexture();
+            }
+            if (funTexId != 0) {
+                float half = size * 0.5f;
+                if (angleRad == 0.0f) {
+                    batch.drawTexturedRect(funTexId, centerX - half, centerY - half, size, size, 0.0f, 0.0f, 1.0f, 1.0f, argbColor);
+                } else {
+                    batch.drawRotatedTexturedRect(funTexId, centerX, centerY, size, size, (float) Math.toDegrees(angleRad), 0.0f, 0.0f, 1.0f, 1.0f, argbColor);
+                }
+                return;
+            }
+        }
 
         if (msdfIcons != null) {
             MsdfGlyph g = msdfIcons.getGlyph(icon.unicode);
@@ -141,6 +162,7 @@ public final class IconAtlas {
     }
 
     private static void createFallbackAtlas() {
+        if (fallbackTexId != 0) return;
         int w = 128;
         int h = 64;
         ByteBuffer buf = MemoryUtil.memAlloc(w * h * 4);
@@ -161,14 +183,104 @@ public final class IconAtlas {
             }
             buf.flip();
 
-            fallbackTexId = GL11.glGenTextures();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, fallbackTexId);
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, w, h, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            int prevActiveTex = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            int prevTex2D = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            int prevPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+            int prevUnpackAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+            int prevUnpackRowLen = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+            int prevUnpackSkipPx = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+            int prevUnpackSkipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+
+            try {
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+
+                fallbackTexId = GL11.glGenTextures();
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, fallbackTexId);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, w, h, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+            } finally {
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, prevUnpackAlign);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, prevUnpackRowLen);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, prevUnpackSkipPx);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, prevUnpackSkipRows);
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex2D);
+                GL13.glActiveTexture(prevActiveTex);
+            }
+        } finally {
+            MemoryUtil.memFree(buf);
+        }
+    }
+
+    private static void createFunTexture() {
+        if (funTexId != 0) return;
+        int s = 64;
+        ByteBuffer buf = MemoryUtil.memAlloc(s * s * 4);
+        try {
+            for (int y = 0; y < s; y++) {
+                for (int x = 0; x < s; x++) {
+                    // Главная 4-лучевая звезда-искра (astroid) + малая искра в правом верхнем углу
+                    double dx1 = Math.abs(x + 0.5 - 27.0) / 21.0;
+                    double dy1 = Math.abs(y + 0.5 - 35.0) / 21.0;
+                    double d1 = Math.pow(dx1, 0.58) + Math.pow(dy1, 0.58);
+                    double a1 = Math.clamp((1.0 - d1) * 5.2, 0.0, 1.0);
+
+                    double dx2 = Math.abs(x + 0.5 - 49.0) / 9.5;
+                    double dy2 = Math.abs(y + 0.5 - 15.0) / 9.5;
+                    double d2 = Math.pow(dx2, 0.58) + Math.pow(dy2, 0.58);
+                    double a2 = Math.clamp((1.0 - d2) * 3.8, 0.0, 1.0);
+
+                    double a = Math.max(a1, a2);
+                    byte alphaByte = (byte) Math.clamp(Math.round(a * 255.0), 0, 255);
+                    buf.put((byte) 255).put((byte) 255).put((byte) 255).put(alphaByte);
+                }
+            }
+            buf.flip();
+
+            int prevActiveTex = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            int prevTex2D = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            int prevPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+            int prevUnpackAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+            int prevUnpackRowLen = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+            int prevUnpackSkipPx = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+            int prevUnpackSkipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+
+            try {
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+
+                funTexId = GL11.glGenTextures();
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, funTexId);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, s, s, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+            } finally {
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, prevUnpackAlign);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, prevUnpackRowLen);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, prevUnpackSkipPx);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, prevUnpackSkipRows);
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex2D);
+                GL13.glActiveTexture(prevActiveTex);
+            }
         } finally {
             MemoryUtil.memFree(buf);
         }
@@ -182,6 +294,10 @@ public final class IconAtlas {
         if (fallbackTexId != 0) {
             GL11.glDeleteTextures(fallbackTexId);
             fallbackTexId = 0;
+        }
+        if (funTexId != 0) {
+            GL11.glDeleteTextures(funTexId);
+            funTexId = 0;
         }
         initialized = false;
     }

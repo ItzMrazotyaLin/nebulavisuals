@@ -1,9 +1,9 @@
 package me.itzmr.nebulavisuals.render.visuals;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import me.itzmr.nebulavisuals.module.visuals.CustomSkyModule;
+import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import me.itzmr.nebulavisuals.render.engine2d.shader.ShaderProgram;
-import me.itzmr.nebulavisuals.render.engine2d.util.GlStateTracker;
+import me.itzmr.nebulavisuals.render.engine2d.util.GLStateBackup;
 import me.itzmr.nebulavisuals.render.engine3d.Camera3D;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.GlTexture;
@@ -19,9 +19,8 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 
 /**
- * Процедурный GLSL-рендерер скайбокса для модуля {@link CustomSkyModule}.
- * Рисует полноэкранный квад ДО рендера мира с отключённой записью в буфер глубины ({@code glDepthMask(false)})
- * и восстанавливает мировой луч взгляда через {@code u_InvProj} и {@code u_InvViewRot}.
+ * Процедурный GLSL-рендерер скайбокса модуля {@link AtmosphereModule}.
+ * Отрисовывает 6 уникальных процедурных небес (3 обычных + 3 космических).
  */
 public final class NebulaSkyRenderer {
     private static final long START_NANOS = System.nanoTime();
@@ -40,7 +39,7 @@ public final class NebulaSkyRenderer {
     };
 
     private static boolean initialized = false;
-    private static GlStateTracker stateTracker;
+    private static GLStateBackup stateBackup;
     private static ShaderProgram shader;
     private static FloatBuffer invProjBuffer;
     private static FloatBuffer invViewRotBuffer;
@@ -55,8 +54,8 @@ public final class NebulaSkyRenderer {
         if (initialized) return;
         RenderSystem.assertOnRenderThread();
 
-        stateTracker = new GlStateTracker();
-        stateTracker.push();
+        stateBackup = new GLStateBackup();
+        stateBackup.push();
         try {
             shader = ShaderProgram.fromResources(
                     "/assets/nebulavisuals/shaders/nebula_sky.vsh",
@@ -90,12 +89,12 @@ public final class NebulaSkyRenderer {
             GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0);
             initialized = true;
         } finally {
-            stateTracker.pop();
+            stateBackup.pop();
         }
     }
 
-    public static void render(CustomSkyModule module) {
-        if (module == null || !module.hasCustomAtmosphere()) {
+    public static void render(AtmosphereModule module) {
+        if (!RenderSystem.isOnRenderThread() || module == null || !module.isCustomSkyActive()) {
             return;
         }
 
@@ -104,9 +103,16 @@ public final class NebulaSkyRenderer {
             return;
         }
 
+        int fbW = client.getWindow().getFramebufferWidth();
+        int fbH = client.getWindow().getFramebufferHeight();
+        if (fbW <= 0 || fbH <= 0) {
+            return;
+        }
+
         if (!(client.getFramebuffer().getColorAttachment() instanceof GlTexture colorTex)
                 || colorTex.isClosed()
-                || colorTex.getGlId() <= 0) {
+                || colorTex.getGlId() <= 0
+                || !GL11.glIsTexture(colorTex.getGlId())) {
             return;
         }
 
@@ -118,12 +124,9 @@ public final class NebulaSkyRenderer {
             return;
         }
 
-        int prevDrawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        stateTracker.push();
+        stateBackup.push();
         try {
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
-            int fbW = Math.max(1, client.getWindow().getFramebufferWidth());
-            int fbH = Math.max(1, client.getWindow().getFramebufferHeight());
             GL11.glViewport(0, 0, fbW, fbH);
 
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, skyFbo);
@@ -138,7 +141,6 @@ public final class NebulaSkyRenderer {
             }
 
             if (GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
-                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevDrawFbo);
                 return;
             }
 
@@ -154,14 +156,18 @@ public final class NebulaSkyRenderer {
             shader.bind();
             shader.setUniformMatrix4fv("u_InvProj", invProjBuffer);
             shader.setUniformMatrix3fv("u_InvViewRot", invViewRotBuffer);
-            shader.setUniform1i("u_PatternMode", module.resolvePatternMode());
+            shader.setUniform1i("u_SkyIndex", module.resolveSkyIndex());
             shader.setUniform1f("u_Time", (float) ((System.nanoTime() - START_NANOS) * 1.0e-9));
-            setRgbUniform("u_ZenithColor", module.resolveZenithColorArgb());
-            setRgbUniform("u_HorizonColor", module.resolveHorizonColorArgb());
-            setRgbUniform("u_NebulaColor1", module.resolveNebulaColor1Argb());
-            setRgbUniform("u_NebulaColor2", module.resolveNebulaColor2Argb());
-            shader.setUniform1f("u_StarsIntensity", module.starsIntensity.getValue().floatValue());
-            shader.setUniform1f("u_NebulaIntensity", module.nebulaIntensity.getValue().floatValue());
+            shader.setUniform3f("u_SunDir",
+                    AtmosphereRenderer.getSunDirX(),
+                    AtmosphereRenderer.getSunDirY(),
+                    AtmosphereRenderer.getSunDirZ());
+            shader.setUniform3f("u_MoonDir",
+                    AtmosphereRenderer.getMoonDirX(),
+                    AtmosphereRenderer.getMoonDirY(),
+                    AtmosphereRenderer.getMoonDirZ());
+            shader.setUniform1f("u_Rain", AtmosphereRenderer.getRainStrength());
+            shader.setUniform1f("u_Thunder", AtmosphereRenderer.getThunderStrength());
 
             GL30.glBindVertexArray(vao);
             GL11.glDrawElements(GL11.GL_TRIANGLES, INDEX_COUNT, GL11.GL_UNSIGNED_INT, 0L);
@@ -169,15 +175,8 @@ public final class NebulaSkyRenderer {
 
             shader.unbind();
         } finally {
-            stateTracker.pop();
+            stateBackup.pop();
         }
-    }
-
-    private static void setRgbUniform(String name, int argb) {
-        float r = ((argb >>> 16) & 0xFF) / 255.0f;
-        float g = ((argb >>> 8) & 0xFF) / 255.0f;
-        float b = (argb & 0xFF) / 255.0f;
-        shader.setUniform3f(name, r, g, b);
     }
 
     public static void shutdown() {
@@ -210,7 +209,7 @@ public final class NebulaSkyRenderer {
             GL30.glDeleteFramebuffers(skyFbo);
             skyFbo = 0;
         }
-        stateTracker = null;
+        stateBackup = null;
         initialized = false;
     }
 }

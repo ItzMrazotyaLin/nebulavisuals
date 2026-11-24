@@ -17,6 +17,7 @@ import me.itzmr.nebulavisuals.render.engine3d.NebulaRender3DEngine;
 import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
 import me.itzmr.nebulavisuals.render.hud.TargetHudRenderer;
 import me.itzmr.nebulavisuals.util.EntityVisibilityUtil;
+import me.itzmr.nebulavisuals.render.visuals.AtmosphereRenderer;
 import me.itzmr.nebulavisuals.render.visuals.BlockOverlayRenderer;
 import me.itzmr.nebulavisuals.render.visuals.ChinaHatRenderer;
 import me.itzmr.nebulavisuals.render.visuals.HitParticlesRenderer;
@@ -105,6 +106,7 @@ public class NebulavisualsClient implements ClientModInitializer {
         NebulaRender3DEngine.registerListener(PredictionsRenderer::onRender3D);
         NebulaRender3DEngine.registerListener(KillEffectsRenderer::onRender3D);
         NebulaRender3DEngine.registerListener(HitboxesRenderer::onRender3D);
+        NebulaRender3DEngine.registerListener(AtmosphereRenderer::onRender3D);
         WorldRenderEvents.START_MAIN.register(context -> CullingHelper.updateCameraPosition(net.minecraft.client.MinecraftClient.getInstance()));
         WorldRenderEvents.END_MAIN.register(NebulaRender3DEngine::onEndMainRender);
 
@@ -115,6 +117,7 @@ public class NebulavisualsClient implements ClientModInitializer {
             }
             JumpCirclesRenderer.onClientTick(client);
             KillEffectsRenderer.onClientTick(client);
+            AtmosphereRenderer.onClientTick(client);
             AutoSprintModule.onClientTick(client);
             FreelookModule.onClientTick(client);
             ZoomModule.onClientTick(client);

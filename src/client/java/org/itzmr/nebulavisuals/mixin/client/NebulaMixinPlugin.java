@@ -29,7 +29,8 @@ public class NebulaMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".TerrainRenderContextMixin")) {
+        if (mixinClassName.endsWith(".TerrainRenderContextMixin")
+                || mixinClassName.endsWith(".AbstractTerrainRenderContextMixin")) {
             return this.hasIndigo && !this.hasSodium;
         }
         return true;

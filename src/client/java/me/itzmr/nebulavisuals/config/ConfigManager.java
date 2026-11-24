@@ -17,6 +17,7 @@ import me.itzmr.nebulavisuals.module.SliderSetting;
 import me.itzmr.nebulavisuals.module.VisualModule;
 import me.itzmr.nebulavisuals.module.hud.HudModule;
 import me.itzmr.nebulavisuals.module.hud.NotificationsHudModule;
+import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
@@ -37,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -753,6 +755,25 @@ public final class ConfigManager {
             if (!modSettings.keySet().equals(expectedSettingNames)) {
                 return true;
             }
+            if (m instanceof AtmosphereModule) {
+                if (modObj.has("presets")) {
+                    return true;
+                }
+                JsonElement customSkyEl = modSettings.get("Custom Sky");
+                if (customSkyEl == null || !customSkyEl.isJsonPrimitive() || !customSkyEl.getAsJsonPrimitive().isBoolean()) {
+                    return true;
+                }
+                JsonElement skyEl = modSettings.get("Sky");
+                if (skyEl == null || !skyEl.isJsonPrimitive() || !skyEl.getAsJsonPrimitive().isString()
+                        || !AtmosphereModule.SKY_NAMES.contains(skyEl.getAsString())) {
+                    return true;
+                }
+                JsonElement foliageEl = modSettings.get("Foliage Color");
+                if (foliageEl == null || !foliageEl.isJsonPrimitive() || !foliageEl.getAsJsonPrimitive().isString()
+                        || !AtmosphereModule.getFoliageColorsForSky(customSkyEl.getAsBoolean(), skyEl.getAsString()).contains(foliageEl.getAsString())) {
+                    return true;
+                }
+            }
         }
         return !modulesObj.keySet().equals(expectedModuleNames);
     }
@@ -949,6 +970,10 @@ public final class ConfigManager {
                     if (modObj.has("enabled") && modObj.get("enabled").isJsonPrimitive()) {
                         m.setEnabled(modObj.get("enabled").getAsBoolean());
                     }
+                    if (m instanceof AtmosphereModule atm) {
+                        applyAtmosphereModuleSnapshot(atm, modObj);
+                        continue;
+                    }
                     if (modObj.has("settings") && modObj.get("settings").isJsonObject()) {
                         JsonObject modSettings = modObj.getAsJsonObject("settings");
                         for (Setting<?> s : m.getSettings()) {
@@ -966,6 +991,85 @@ public final class ConfigManager {
             }
         } finally {
             isLoading = false;
+        }
+    }
+
+    private static void applyAtmosphereModuleSnapshot(AtmosphereModule atm, JsonObject modObj) {
+        JsonObject modSettings = modObj.has("settings") && modObj.get("settings").isJsonObject()
+                ? modObj.getAsJsonObject("settings")
+                : null;
+        if (modSettings == null) {
+            return;
+        }
+
+        // Если это новый формат без presets — сначала применяем Custom Sky и Sky, чтобы список Foliage Color совпал
+        if (!modObj.has("presets") && findIgnoreCaseElement(modSettings, "Sky") != null) {
+            JsonElement customSkyEl = findIgnoreCaseElement(modSettings, "Custom Sky");
+            if (customSkyEl != null && customSkyEl.isJsonPrimitive() && customSkyEl.getAsJsonPrimitive().isBoolean()) {
+                atm.customSky.setValue(customSkyEl.getAsBoolean());
+            }
+            JsonElement skyEl = findIgnoreCaseElement(modSettings, "Sky");
+            if (skyEl != null && skyEl.isJsonPrimitive() && skyEl.getAsJsonPrimitive().isString()) {
+                String rawSky = skyEl.getAsString();
+                String mapped = "Black Hole".equals(rawSky) ? AtmosphereModule.SKY_AURORA : rawSky;
+                if (AtmosphereModule.SKY_NAMES.contains(mapped)) {
+                    atm.sky.setValue(mapped);
+                }
+            }
+            for (Setting<?> s : atm.getSettings()) {
+                if (s == atm.customSky || s == atm.sky) {
+                    continue;
+                }
+                JsonElement el = findIgnoreCaseElement(modSettings, s.getName());
+                if (el != null && !el.isJsonNull()) {
+                    applySettingValue(s, el);
+                }
+            }
+            return;
+        }
+
+        // Миграция старого формата с presets / Preset / Sky Style / Foliage & Grass Tint
+        JsonObject source = modSettings;
+        JsonElement presetEl = findIgnoreCaseElement(modSettings, "Preset");
+        if (modObj.has("presets") && modObj.get("presets").isJsonObject()
+                && presetEl != null && presetEl.isJsonPrimitive() && presetEl.getAsJsonPrimitive().isString()) {
+            JsonObject pObj = findIgnoreCaseObject(modObj.getAsJsonObject("presets"), presetEl.getAsString());
+            if (pObj != null) {
+                source = pObj;
+            }
+        }
+
+        JsonElement el;
+        if ((el = findIgnoreCaseElement(source, "Custom Sky")) != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isBoolean()) {
+            atm.customSky.setValue(el.getAsBoolean());
+        }
+        JsonElement styleEl = findIgnoreCaseElement(source, "Sky");
+        if (styleEl == null) {
+            styleEl = findIgnoreCaseElement(source, "Sky Style");
+        }
+        if (styleEl != null && styleEl.isJsonPrimitive() && styleEl.getAsJsonPrimitive().isString()) {
+            String mappedSky = switch (styleEl.getAsString()) {
+                case "Amber Clear" -> AtmosphereModule.SKY_ALPINE_CLEAR;
+                case "Crimson Dusk" -> AtmosphereModule.SKY_CRIMSON_TWILIGHT;
+                case "Aurora", "Black Hole", "Eclipse" -> AtmosphereModule.SKY_AURORA;
+                case "Milky Way", "Deep Void", "Cyber Cosmos" -> AtmosphereModule.SKY_STARFALL;
+                default -> styleEl.getAsString();
+            };
+            if (AtmosphereModule.SKY_NAMES.contains(mappedSky)) {
+                atm.sky.setValue(mappedSky);
+            }
+        }
+        if ((el = findIgnoreCaseElement(source, "Custom Fog")) != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isBoolean()) {
+            atm.customFog.setValue(el.getAsBoolean());
+        }
+        if ((el = findIgnoreCaseElement(source, "Fog Distance")) != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) {
+            atm.fogDistance.setValue(Math.clamp(el.getAsDouble(), 0.2, 2.0));
+        }
+        if ((el = findIgnoreCaseElement(source, "Foliage & Grass Tint")) != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isBoolean()) {
+            atm.customFoliage.setValue(el.getAsBoolean());
+        }
+        if ((el = findIgnoreCaseElement(source, "Wind")) != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isBoolean()) {
+            atm.wind.setValue(el.getAsBoolean());
         }
     }
 

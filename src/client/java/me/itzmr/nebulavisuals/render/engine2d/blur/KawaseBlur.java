@@ -1,13 +1,15 @@
 package me.itzmr.nebulavisuals.render.engine2d.blur;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
 import me.itzmr.nebulavisuals.render.engine2d.shader.ShaderProgram;
-import me.itzmr.nebulavisuals.render.engine2d.util.GlStateTracker;
+import me.itzmr.nebulavisuals.render.engine2d.util.GLStateBackup;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryStack;
@@ -29,7 +31,7 @@ public class KawaseBlur implements AutoCloseable {
 
     private final ShaderProgram downsampleShader;
     private final ShaderProgram upsampleShader;
-    private final GlStateTracker stateTracker = new GlStateTracker();
+    private final GLStateBackup stateBackup = new GLStateBackup();
 
     private int quadVao;
     private int quadVbo;
@@ -51,16 +53,22 @@ public class KawaseBlur implements AutoCloseable {
     private int lastLightTex = 0;
 
     public KawaseBlur() {
-        this.downsampleShader = ShaderProgram.fromResources(
-                "/assets/nebulavisuals/shaders/fullscreen.vsh",
-                "/assets/nebulavisuals/shaders/kawase_down.fsh"
-        );
-        this.upsampleShader = ShaderProgram.fromResources(
-                "/assets/nebulavisuals/shaders/fullscreen.vsh",
-                "/assets/nebulavisuals/shaders/kawase_up.fsh"
-        );
-        initQuad();
-        initSampler();
+        RenderSystem.assertOnRenderThread();
+        stateBackup.push();
+        try {
+            this.downsampleShader = ShaderProgram.fromResources(
+                    "/assets/nebulavisuals/shaders/fullscreen.vsh",
+                    "/assets/nebulavisuals/shaders/kawase_down.fsh"
+            );
+            this.upsampleShader = ShaderProgram.fromResources(
+                    "/assets/nebulavisuals/shaders/fullscreen.vsh",
+                    "/assets/nebulavisuals/shaders/kawase_up.fsh"
+            );
+            initQuad();
+            initSampler();
+        } finally {
+            stateBackup.pop();
+        }
     }
 
     private void initSampler() {
@@ -108,9 +116,25 @@ public class KawaseBlur implements AutoCloseable {
      * Пересоздаёт буферы ТОЛЬКО при реальном изменении {@code screenWidth} или {@code screenHeight}.
      */
     public void ensureCapacity(int screenWidth, int screenHeight, int iterations) {
+        if (screenWidth <= 0 || screenHeight <= 0 || !RenderSystem.isOnRenderThread()) return;
+        if (this.width == screenWidth && this.height == screenHeight
+                && pingFbo != 0 && pongFbo != 0 && blitReadFbo != 0
+                && GL11.glIsTexture(pingTex) && GL11.glIsTexture(pongTex)) {
+            return;
+        }
+        stateBackup.push();
+        try {
+            ensureCapacityLocked(screenWidth, screenHeight);
+        } finally {
+            stateBackup.pop();
+        }
+    }
+
+    private void ensureCapacityLocked(int screenWidth, int screenHeight) {
         if (screenWidth <= 0 || screenHeight <= 0) return;
         if (this.width == screenWidth && this.height == screenHeight
-                && pingFbo != 0 && pongFbo != 0 && blitReadFbo != 0) {
+                && pingFbo != 0 && pongFbo != 0 && blitReadFbo != 0
+                && GL11.glIsTexture(pingTex) && GL11.glIsTexture(pongTex)) {
             return;
         }
 
@@ -126,35 +150,52 @@ public class KawaseBlur implements AutoCloseable {
 
         pingFbo = GL30.glGenFramebuffers();
         pingTex = GL11.glGenTextures();
-        setupColorTarget(pingFbo, pingTex, fboWidth, fboHeight, "ping");
+        if (!setupColorTarget(pingFbo, pingTex, fboWidth, fboHeight, "ping")) {
+            deleteFbos();
+            return;
+        }
 
         pongFbo = GL30.glGenFramebuffers();
         pongTex = GL11.glGenTextures();
-        setupColorTarget(pongFbo, pongTex, fboWidth, fboHeight, "pong");
+        if (!setupColorTarget(pongFbo, pongTex, fboWidth, fboHeight, "pong")) {
+            deleteFbos();
+            return;
+        }
 
         lastLightTex = pongTex;
-
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
     }
 
-    private void setupColorTarget(int fbo, int tex, int w, int h, String label) {
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
-        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, w, h, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0);
+    private boolean setupColorTarget(int fbo, int tex, int w, int h, String label) {
+        if (fbo <= 0 || tex <= 0 || w <= 0 || h <= 0) {
+            return false;
+        }
+        int prevPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        int prevAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+        try {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, w, h, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0);
 
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
 
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
-        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, tex, 0);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
+            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, tex, 0);
 
-        int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
-        if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
-            throw new RuntimeException("Kawase FBO creation failed at " + label + " with status: " + status);
+            int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+            if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                LOGGER.warn("Kawase FBO creation failed at {} ({}x{}) with status: 0x{}", label, w, h, Integer.toHexString(status));
+                return false;
+            }
+            return true;
+        } finally {
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, prevAlign);
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
         }
     }
 
@@ -173,81 +214,98 @@ public class KawaseBlur implements AutoCloseable {
     public int renderDualBlur(int sourceTextureId, int screenWidth, int screenHeight,
                               int lightIterations, float lightOffset,
                               int deepIterations, float deepOffset) {
-        if (screenWidth <= 0 || screenHeight <= 0 || sourceTextureId <= 0) return sourceTextureId;
-
-        stateTracker.push();
-        ensureCapacity(screenWidth, screenHeight, 3);
-
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glDisable(GL11.GL_DEPTH_TEST);
-        GL11.glDisable(GL11.GL_CULL_FACE);
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
-        GL11.glDisable(GL11.GL_STENCIL_TEST);
-        GL11.glDisable(GL11.GL_COLOR_LOGIC_OP);
-        GL11.glDepthMask(false);
-        GL11.glColorMask(true, true, true, true);
-
-        // 1. Быстрый аппаратный downsample screenWidth x screenHeight -> fboWidth x fboHeight (w/2 x h/2)
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, blitReadFbo);
-        if (boundReadTex != sourceTextureId) {
-            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceTextureId, 0);
-            boundReadTex = sourceTextureId;
+        if (screenWidth <= 0 || screenHeight <= 0 || sourceTextureId <= 0 || !RenderSystem.isOnRenderThread()) {
+            return sourceTextureId;
         }
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, pingFbo);
-        GL30.glBlitFramebuffer(
-                0, 0, screenWidth, screenHeight,
-                0, 0, fboWidth, fboHeight,
-                GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR
-        );
-
-        GL11.glViewport(0, 0, fboWidth, fboHeight);
-        GL30.glBindVertexArray(quadVao);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        GL33.glBindSampler(0, linearSampler);
-
-        float halfPixelX = 0.5f / fboWidth;
-        float halfPixelY = 0.5f / fboHeight;
-        float baseOff = Math.max(0.35f, deepOffset);
-
-        // Проход 1: Downsample (pingTex -> pongFbo)
-        downsampleShader.bind();
-        downsampleShader.setUniform1i("uTexture", 0);
-        downsampleShader.setUniform2f("uHalfPixel", halfPixelX, halfPixelY);
-        downsampleShader.setUniform1f("uOffset", Math.max(0.35f, baseOff * 0.65f));
-
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pongFbo);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, pingTex);
-        GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
-
-        // Проход 2: Intermediate Downsample с шагом 1.5 (pongTex -> pingFbo)
-        downsampleShader.setUniform1f("uOffset", Math.max(0.55f, baseOff * 1.5f));
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pingFbo);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, pongTex);
-        GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
-
-        lastLightTex = pingTex;
-
-        // Проход 3: Upsample (pingTex -> pongFbo)
-        upsampleShader.bind();
-        upsampleShader.setUniform1i("uTexture", 0);
-        upsampleShader.setUniform2f("uHalfPixel", halfPixelX, halfPixelY);
-        upsampleShader.setUniform1f("uOffset", baseOff);
-
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pongFbo);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, pingTex);
-        GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
-
-        if (!loggedBlurDiag) {
-            loggedBlurDiag = true;
-            int err = GL11.glGetError();
-            LOGGER.info("[NebulaBlur-Diag] pingPong={}x{}, src={}, out={}, light={}, passes=3, glErr=0x{}",
-                    fboWidth, fboHeight, sourceTextureId, pongTex, lastLightTex, Integer.toHexString(err));
+        if (!GL11.glIsTexture(sourceTextureId) || quadVao <= 0 || downsampleShader == null || upsampleShader == null) {
+            return sourceTextureId;
         }
 
-        GL30.glBindVertexArray(0);
-        stateTracker.pop();
+        stateBackup.push();
+        try {
+            ensureCapacityLocked(screenWidth, screenHeight);
+            if (pingFbo == 0 || pongFbo == 0 || blitReadFbo == 0
+                    || fboWidth <= 0 || fboHeight <= 0
+                    || !GL11.glIsTexture(pingTex) || !GL11.glIsTexture(pongTex)) {
+                return sourceTextureId;
+            }
 
-        return pongTex;
+            GL11.glDisable(GL11.GL_BLEND);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            GL11.glDisable(GL11.GL_STENCIL_TEST);
+            GL11.glDisable(GL11.GL_COLOR_LOGIC_OP);
+            GL11.glDepthMask(false);
+            GL11.glColorMask(true, true, true, true);
+
+            // 1. Быстрый аппаратный downsample screenWidth x screenHeight -> fboWidth x fboHeight (w/2 x h/2)
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, blitReadFbo);
+            if (boundReadTex != sourceTextureId) {
+                GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceTextureId, 0);
+                boundReadTex = sourceTextureId;
+            }
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, pingFbo);
+            if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE
+                    || GL30.glCheckFramebufferStatus(GL30.GL_DRAW_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                boundReadTex = 0;
+                return sourceTextureId;
+            }
+            GL30.glBlitFramebuffer(
+                    0, 0, screenWidth, screenHeight,
+                    0, 0, fboWidth, fboHeight,
+                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR
+            );
+
+            GL11.glViewport(0, 0, fboWidth, fboHeight);
+            GL30.glBindVertexArray(quadVao);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL33.glBindSampler(0, linearSampler);
+
+            float halfPixelX = 0.5f / fboWidth;
+            float halfPixelY = 0.5f / fboHeight;
+            float baseOff = Math.max(0.35f, deepOffset);
+
+            // Проход 1: Downsample (pingTex -> pongFbo)
+            downsampleShader.bind();
+            downsampleShader.setUniform1i("uTexture", 0);
+            downsampleShader.setUniform2f("uHalfPixel", halfPixelX, halfPixelY);
+            downsampleShader.setUniform1f("uOffset", Math.max(0.35f, baseOff * 0.65f));
+
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pongFbo);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, pingTex);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
+
+            // Проход 2: Intermediate Downsample с шагом 1.5 (pongTex -> pingFbo)
+            downsampleShader.setUniform1f("uOffset", Math.max(0.55f, baseOff * 1.5f));
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pingFbo);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, pongTex);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
+
+            lastLightTex = pingTex;
+
+            // Проход 3: Upsample (pingTex -> pongFbo)
+            upsampleShader.bind();
+            upsampleShader.setUniform1i("uTexture", 0);
+            upsampleShader.setUniform2f("uHalfPixel", halfPixelX, halfPixelY);
+            upsampleShader.setUniform1f("uOffset", baseOff);
+
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pongFbo);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, pingTex);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
+
+            if (!loggedBlurDiag) {
+                loggedBlurDiag = true;
+                int err = GL11.glGetError();
+                LOGGER.info("[NebulaBlur-Diag] pingPong={}x{}, src={}, out={}, light={}, passes=3, glErr=0x{}",
+                        fboWidth, fboHeight, sourceTextureId, pongTex, lastLightTex, Integer.toHexString(err));
+            }
+
+            return pongTex;
+        } finally {
+            GL30.glBindVertexArray(0);
+            stateBackup.pop();
+        }
     }
 
     public int getLightTextureId() {

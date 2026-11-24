@@ -22,9 +22,9 @@ import me.itzmr.nebulavisuals.module.utilities.FullbrightModule;
 import me.itzmr.nebulavisuals.module.utilities.NoRenderModule;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
+import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import me.itzmr.nebulavisuals.module.visuals.BlockOverlayModule;
 import me.itzmr.nebulavisuals.module.visuals.ChinaHatModule;
-import me.itzmr.nebulavisuals.module.visuals.CustomSkyModule;
 import me.itzmr.nebulavisuals.module.visuals.HitParticlesModule;
 import me.itzmr.nebulavisuals.module.visuals.HitboxesModule;
 import me.itzmr.nebulavisuals.module.visuals.ItemPhysicsModule;
@@ -65,7 +65,7 @@ public final class ModuleManager {
     private static ViewModelModule viewModelModule;
     private static ChinaHatModule chinaHatModule;
     private static BlockOverlayModule blockOverlayModule;
-    private static CustomSkyModule customSkyModule;
+    private static AtmosphereModule atmosphereModule;
     private static SmallerRainModule smallerRainModule;
     private static MotionBlurModule motionBlurModule;
     private static ItemPhysicsModule itemPhysicsModule;
@@ -156,9 +156,9 @@ public final class ModuleManager {
         blockOverlayModule = new BlockOverlayModule();
         register(blockOverlayModule);
 
-        // 11. CustomSky (Visuals)
-        customSkyModule = new CustomSkyModule();
-        register(customSkyModule);
+        // 11. Atmosphere (Visuals)
+        atmosphereModule = new AtmosphereModule();
+        register(atmosphereModule);
 
         // 11b-c. Smaller Rain & Motion Blur (Visuals)
         smallerRainModule = new SmallerRainModule();
@@ -305,9 +305,9 @@ public final class ModuleManager {
         return blockOverlayModule;
     }
 
-    public static CustomSkyModule getCustomSkyModule() {
+    public static AtmosphereModule getAtmosphereModule() {
         if (!initialized) init();
-        return customSkyModule;
+        return atmosphereModule;
     }
 
     public static SmallerRainModule getSmallerRainModule() {

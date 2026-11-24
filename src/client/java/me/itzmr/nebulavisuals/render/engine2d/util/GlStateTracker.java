@@ -4,6 +4,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 
@@ -16,6 +17,8 @@ public class GlStateTracker {
     private int savedVao;
     private int savedVbo;
     private int savedEbo;
+    private int savedPixelUnpackBuffer;
+    private int savedPixelPackBuffer;
     private int savedProgram;
     private int savedActiveTexture;
     private int savedTexture2D0;
@@ -41,6 +44,8 @@ public class GlStateTracker {
         savedVao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
         savedVbo = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
         savedEbo = GL11.glGetInteger(GL15.GL_ELEMENT_ARRAY_BUFFER_BINDING);
+        savedPixelUnpackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        savedPixelPackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
         savedProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         savedActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
 
@@ -77,8 +82,12 @@ public class GlStateTracker {
 
         GL30.glBindVertexArray(savedVao);
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, savedVbo);
-        GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, savedEbo);
-        GL20.glUseProgram(savedProgram);
+        if (savedVao == 0) {
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, savedEbo);
+        }
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, savedPixelUnpackBuffer);
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, savedPixelPackBuffer);
+        GL20.glUseProgram(savedProgram == 0 || GL20.glIsProgram(savedProgram) ? savedProgram : 0);
 
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, savedTexture2D0);

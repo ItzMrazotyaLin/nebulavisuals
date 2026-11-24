@@ -8,7 +8,7 @@ import java.util.function.Supplier;
  * Настройка переключения режимов (список вариантов).
  */
 public class ModeSetting extends Setting<String> {
-    private final List<String> modes;
+    private List<String> modes;
     private int index;
 
     public ModeSetting(String name, String description, String defaultMode, List<String> modes, Supplier<Boolean> visibility) {
@@ -44,6 +44,16 @@ public class ModeSetting extends Setting<String> {
             this.index = idx;
             super.setValue(value);
         }
+    }
+
+    public void setAvailableModes(List<String> newModes, String targetValue) {
+        if (newModes == null || newModes.isEmpty()) {
+            return;
+        }
+        this.modes = Collections.unmodifiableList(newModes);
+        String chosen = (targetValue != null && this.modes.contains(targetValue)) ? targetValue : this.modes.get(0);
+        this.index = this.modes.indexOf(chosen);
+        super.setValue(chosen);
     }
 
     public List<String> getModes() {

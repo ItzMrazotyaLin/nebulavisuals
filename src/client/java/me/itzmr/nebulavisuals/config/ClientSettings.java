@@ -1,5 +1,6 @@
 package me.itzmr.nebulavisuals.config;
 
+import me.itzmr.nebulavisuals.module.BooleanSetting;
 import me.itzmr.nebulavisuals.module.ColorSetting;
 import me.itzmr.nebulavisuals.module.SliderSetting;
 import me.itzmr.nebulavisuals.render.engine2d.util.ColorUtil;

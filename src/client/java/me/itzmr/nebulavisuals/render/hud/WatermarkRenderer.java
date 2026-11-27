@@ -11,6 +11,7 @@ import me.itzmr.nebulavisuals.render.engine2d.font.FontRenderer;
 import me.itzmr.nebulavisuals.render.engine2d.screen.ClickGuiScreen;
 import me.itzmr.nebulavisuals.render.engine2d.screen.NebulaScreen;
 import me.itzmr.nebulavisuals.render.engine2d.util.ColorUtil;
+import me.itzmr.nebulavisuals.render.engine2d.util.Texture2D;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.BossBarHud;
 import net.minecraft.client.gui.hud.ClientBossBar;
@@ -28,16 +29,23 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Рендерер HUD-модуля Watermark (RenderBatch2D + KawaseBlur + Medeo Light)
- * с плавным изменением ширины и умным обходом активных BossBar'ов.
+ * Рендерер HUD-модуля Watermark (RenderBatch2D + KawaseBlur) с 4 структурными стилями:
+ * {@code Pill} (капсула), {@code Card} (двухстрочная карточка), {@code Island} (раздельные плашки)
+ * и {@code Minimal} (чистый текст с тенью).
  */
 public final class WatermarkRenderer {
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
-    private static final float CAPSULE_HEIGHT = 28.0f;
-    private static final float CAPSULE_RADIUS = 10.0f;
+    private static final float PILL_HEIGHT = 28.0f;
+    private static final float CARD_HEIGHT = 44.0f;
+    private static final float ISLAND_GAP = 4.0f;
     private static final float MARGIN_EDGE = 8.0f;
     private static final float PAD_X = 12.0f;
+    private static final float ICON_PAD_LEFT = 6.0f;
     private static final float FONT_SIZE = 13.0f;
+    private static final float CARD_TITLE_FONT = 13.4f;
+    private static final float CARD_SUB_FONT = 10.6f;
+    private static final float BRAND_ICON_SIZE = 24.0f;
+    private static final float ICON_SEP_GAP = 6.0f;
     private static final float SEP_GAP = 8.0f;
     private static final float SEP_DOT_SIZE = 3.0f;
 
@@ -59,7 +67,6 @@ public final class WatermarkRenderer {
         if (client.options.hudHidden) {
             return;
         }
-        // Рендерим на чистом HUD, в ChatScreen (режим перетаскивания) и поверх фона ClickGuiScreen
         if (client.currentScreen != null
                 && !(client.currentScreen instanceof ChatScreen)
                 && !(client.currentScreen instanceof ClickGuiScreen)) {
@@ -93,14 +100,64 @@ public final class WatermarkRenderer {
 
         buildSegments(client, module);
 
+        String wmStyle = module.style.getValue();
+        boolean isCard = WatermarkModule.STYLE_CARD.equals(wmStyle);
+        boolean isIsland = WatermarkModule.STYLE_ISLAND.equals(wmStyle);
+        boolean isMinimal = WatermarkModule.STYLE_MINIMAL.equals(wmStyle);
+
         String brand = "NebulaVisuals";
-        float brandW = FontRenderer.getWidth(brand, FONT_SIZE);
-        float sepTotalW = SEP_GAP * 2.0f + SEP_DOT_SIZE;
-        float contentW = brandW;
-        for (String seg : SEGMENTS) {
-            contentW += sepTotalW + FontRenderer.getWidth(seg, FONT_SIZE);
+        Texture2D logoTex = NebulaRenderEngine.getLogoTexture();
+        boolean hasLogo = logoTex != null && logoTex.getTextureId() > 0;
+        boolean useIconBrand = "Icon".equals(module.brandStyle.getValue()) && hasLogo;
+
+        float baseH;
+        float targetWidth;
+        float brandIslandUnscaledW = 0.0f;
+        float infoIslandUnscaledW = 0.0f;
+
+        if (isCard) {
+            float titleIconW = hasLogo ? 16.0f : 0.0f;
+            float titleGap = hasLogo ? 6.0f : 0.0f;
+            float headerW = titleIconW + titleGap + FontRenderer.getWidth(brand, CARD_TITLE_FONT);
+            float subW = 0.0f;
+            for (int i = 0; i < SEGMENTS.size(); i++) {
+                if (i > 0) subW += 7.0f + 2.6f + 7.0f;
+                subW += FontRenderer.getWidth(SEGMENTS.get(i), CARD_SUB_FONT);
+            }
+            baseH = CARD_HEIGHT;
+            targetWidth = Math.max(120.0f, Math.max(headerW, subW) + 24.0f);
+        } else if (isIsland) {
+            baseH = PILL_HEIGHT;
+            float brandInnerW = useIconBrand ? 20.0f : FontRenderer.getWidth(brand, FONT_SIZE);
+            float brandPad = useIconBrand ? 7.0f : 11.0f;
+            brandIslandUnscaledW = brandInnerW + brandPad * 2.0f;
+            if (!SEGMENTS.isEmpty()) {
+                float segContentW = 0.0f;
+                for (int i = 0; i < SEGMENTS.size(); i++) {
+                    if (i > 0) segContentW += SEP_GAP + SEP_DOT_SIZE + SEP_GAP;
+                    segContentW += FontRenderer.getWidth(SEGMENTS.get(i), FONT_SIZE);
+                }
+                infoIslandUnscaledW = segContentW + 22.0f;
+                targetWidth = brandIslandUnscaledW + ISLAND_GAP + infoIslandUnscaledW;
+            } else {
+                targetWidth = brandIslandUnscaledW;
+            }
+        } else {
+            // Pill и Minimal — компактная однострочная геометрия
+            baseH = PILL_HEIGHT;
+            float brandW = useIconBrand ? BRAND_ICON_SIZE : FontRenderer.getWidth(brand, FONT_SIZE);
+            float leftPad = useIconBrand ? ICON_PAD_LEFT : PAD_X;
+            float rightPad = isMinimal ? 4.0f : PAD_X;
+            float firstLeftGap = useIconBrand ? ICON_SEP_GAP : SEP_GAP;
+            float contentW = brandW;
+            for (int i = 0; i < SEGMENTS.size(); i++) {
+                float gapBeforeDot = (i == 0) ? firstLeftGap : SEP_GAP;
+                contentW += gapBeforeDot + SEP_DOT_SIZE + SEP_GAP + FontRenderer.getWidth(SEGMENTS.get(i), FONT_SIZE);
+            }
+            float minW = useIconBrand ? 36.0f : 80.0f;
+            targetWidth = Math.max(minW, contentW + leftPad + rightPad);
         }
-        float targetWidth = Math.max(80.0f, contentW + PAD_X * 2.0f);
+
         if (smoothWidth < 0.0f) {
             smoothWidth = targetWidth;
         } else {
@@ -110,13 +167,11 @@ public final class WatermarkRenderer {
         float hudScale = module.getHudScale();
         float targetScaledW = targetWidth * hudScale;
         float scaledW = smoothWidth * hudScale;
-        float scaledH = CAPSULE_HEIGHT * hudScale;
-        float scaledRadius = CAPSULE_RADIUS * hudScale;
+        float scaledH = baseH * hudScale;
 
         boolean dragging = HudEditor.isDragging(module) || HudEditor.isResizing(module);
         float maxTargetX = Math.max(MARGIN_EDGE, canvasW - targetScaledW - MARGIN_EDGE);
 
-        // Умная якорная привязка (Left / Center / Right) по текущей трети экрана, чтобы текст не дёргался при изменении FPS/Ping
         float anchorX = module.getHudX();
         float refW = (lastTargetScaledW > 0.0f && !dragging) ? lastTargetScaledW : targetScaledW;
         float centerRatio = (anchorX + refW * 0.5f) / Math.max(1.0f, canvasW);
@@ -160,7 +215,6 @@ public final class WatermarkRenderer {
             smoothX = targetX;
             smoothY = targetY;
         } else {
-            // При якорном расширении удерживаем опорную точку без дёрганий
             smoothX = targetX;
             smoothY = AnimationEngine.expLerp(smoothY, targetY, 12.0f, dt);
         }
@@ -177,7 +231,7 @@ public final class WatermarkRenderer {
         int blurredTex = 0;
         float blurStrength = ClientSettings.getBlurStrength();
         float blurFade = blurStrength <= 0.01f ? 0.0f : Math.clamp(blurStrength / 0.25f, 0.0f, 1.0f);
-        if (blurFade > 0.001f && client.getFramebuffer() != null
+        if (!isMinimal && blurFade > 0.001f && client.getFramebuffer() != null
                 && client.getFramebuffer().getColorAttachment() instanceof GlTexture glTexture) {
             int fbTex = glTexture.getGlId();
             if (fbTex > 0) {
@@ -188,58 +242,277 @@ public final class WatermarkRenderer {
 
         int accent = ClientSettings.getAccentColor();
         int brandAccent = ColorUtil.lerp(accent, 0xFFFFFFFF, 0.25f);
-        int borderColor = ColorUtil.withAlpha(accent, 0.45f * fadeAlpha);
         float uiOpacity = ClientSettings.getUiOpacity();
-        int bgColor = ColorUtil.argb((int) (235.0f * uiOpacity * fadeAlpha), 13, 15, 18);
 
         batch.begin(canvasW, canvasH, uiScale);
 
-        // Тень + матовое стекло + тёмная подложка (под UI Opacity) + акцентная обводка 1px
-        batch.drawShadow(smoothX, smoothY, scaledW, scaledH, scaledRadius, 12.0f * hudScale,
-                ColorUtil.argb((int) (90 * fadeAlpha), 0, 0, 0));
+        if (isCard) {
+            renderCardLayout(batch, blur, blurredTex, blurFade, canvasW, canvasH,
+                    smoothX, smoothY, scaledW, scaledH, hudScale,
+                    brand, logoTex, hasLogo, useIconBrand, accent, brandAccent, uiOpacity);
+        } else if (isIsland) {
+            renderIslandLayout(batch, blur, blurredTex, blurFade, canvasW, canvasH,
+                    smoothX, smoothY, scaledW, scaledH, hudScale,
+                    brandIslandUnscaledW * hudScale,
+                    brand, logoTex, useIconBrand, accent, brandAccent, uiOpacity);
+        } else {
+            renderSingleRowLayout(batch, blur, blurredTex, blurFade, canvasW, canvasH,
+                    smoothX, smoothY, scaledW, scaledH, hudScale,
+                    isMinimal, brand, logoTex, useIconBrand, accent, brandAccent, uiOpacity);
+        }
 
+        batch.end();
+    }
+
+    private static void renderCardLayout(RenderBatch2D batch, KawaseBlur blur, int blurredTex, float blurFade,
+                                         float canvasW, float canvasH,
+                                         float x, float y, float w, float h, float hudScale,
+                                         String brand, Texture2D logoTex, boolean hasLogo, boolean useIconBrand,
+                                         int accent, int brandAccent, float uiOpacity) {
+        float cardRadius = 7.5f * hudScale;
+        int bgColor = ColorUtil.argb((int) (232.0f * uiOpacity * fadeAlpha), 14, 15, 22);
+        int borderColor = ColorUtil.withAlpha(accent, 0.42f * fadeAlpha);
+
+        batch.drawShadow(x, y, w, h, cardRadius, 14.0f * hudScale, ColorUtil.argb((int) (105 * fadeAlpha), 0, 0, 0));
         if (blurredTex != 0 && blurFade > 0.001f) {
-            blur.drawBlurredRect(
-                    batch, blurredTex,
-                    smoothX, smoothY, scaledW, scaledH,
-                    scaledRadius, canvasW, canvasH,
-                    ColorUtil.argb((int) (255.0f * fadeAlpha * blurFade), 255, 255, 255)
+            blur.drawBlurredRect(batch, blurredTex, x, y, w, h, cardRadius, canvasW, canvasH,
+                    ColorUtil.argb((int) (255.0f * fadeAlpha * blurFade), 255, 255, 255));
+        }
+        batch.drawRoundedRectWithOutline(x, y, w, h, cardRadius, bgColor, 1.0f * hudScale, borderColor);
+
+        batch.beginScissor(x + 1.0f, y + 1.0f, Math.max(1.0f, w - 2.0f), Math.max(1.0f, h - 2.0f), canvasW, canvasH);
+
+        float padX = 12.0f * hudScale;
+        float topY = y + 6.5f * hudScale;
+        float iconSize = (useIconBrand ? 17.5f : 15.0f) * hudScale;
+        float titleFont = CARD_TITLE_FONT * hudScale;
+        float titleH = FontRenderer.getHeight(titleFont);
+        float rowTopH = Math.max(iconSize, titleH);
+
+        float curX = x + padX;
+        if (hasLogo) {
+            float logoY = topY + (rowTopH - iconSize) * 0.5f;
+            batch.drawTexturedRect(
+                    logoTex.getTextureId(),
+                    curX, logoY, iconSize, iconSize,
+                    0.0f, 0.0f, 1.0f, 1.0f,
+                    ColorUtil.withAlpha(accent, fadeAlpha)
+            );
+            curX += iconSize + 6.0f * hudScale;
+        }
+        float titleY = topY + (rowTopH - titleH) * 0.5f;
+        FontRenderer.drawText(batch, brand, curX, titleY, titleFont, ColorUtil.withAlpha(brandAccent, fadeAlpha));
+
+        // Тонкая разделительная линия между строками карточки
+        float sepLineY = y + 25.0f * hudScale;
+        batch.drawRect(
+                x + padX,
+                sepLineY,
+                Math.max(4.0f, w - padX * 2.0f),
+                1.0f * hudScale,
+                ColorUtil.argb((int) (26 * fadeAlpha), 255, 255, 255)
+        );
+
+        // Нижняя строка телеметрии
+        float subFont = CARD_SUB_FONT * hudScale;
+        float subH = FontRenderer.getHeight(subFont);
+        float subY = y + 28.5f * hudScale + ((h - 32.0f * hudScale) - subH) * 0.5f;
+        float subDotSize = 2.6f * hudScale;
+        float subDotY = subY + (subH - subDotSize) * 0.5f;
+        float subGap = 7.0f * hudScale;
+        float sx = x + padX;
+        int dotCol = ColorUtil.withAlpha(accent, 0.82f * fadeAlpha);
+        int infoCol = ColorUtil.argb((int) (228 * fadeAlpha), 224, 227, 236);
+
+        for (int i = 0; i < SEGMENTS.size(); i++) {
+            String seg = SEGMENTS.get(i);
+            if (i > 0) {
+                sx += subGap;
+                batch.drawRoundedRect(sx, subDotY, subDotSize, subDotSize, subDotSize * 0.5f, dotCol);
+                sx += subDotSize + subGap;
+            }
+            FontRenderer.drawText(batch, seg, sx, subY, subFont, infoCol);
+            sx += FontRenderer.getWidth(seg, subFont);
+        }
+
+        batch.endScissor();
+    }
+
+    private static void renderIslandLayout(RenderBatch2D batch, KawaseBlur blur, int blurredTex, float blurFade,
+                                           float canvasW, float canvasH,
+                                           float x, float y, float totalW, float h, float hudScale,
+                                           float brandIslandW,
+                                           String brand, Texture2D logoTex, boolean useIconBrand,
+                                           int accent, int brandAccent, float uiOpacity) {
+        float islandRadius = 8.0f * hudScale;
+        float gap = ISLAND_GAP * hudScale;
+        float leftW = Math.min(totalW, brandIslandW);
+
+        // 1. Левая акцентно-тёмная плашка с брендом
+        int brandBg = ColorUtil.withAlpha(
+                ColorUtil.lerp(0xFF0E1018, accent, 0.24f),
+                Math.clamp(0.72f + 0.24f * uiOpacity, 0.72f, 0.96f) * fadeAlpha
+        );
+        batch.drawShadow(x, y, leftW, h, islandRadius, 11.0f * hudScale, ColorUtil.withAlpha(accent, 0.24f * fadeAlpha));
+        if (blurredTex != 0 && blurFade > 0.001f) {
+            blur.drawBlurredRect(batch, blurredTex, x, y, leftW, h, islandRadius, canvasW, canvasH,
+                    ColorUtil.argb((int) (255.0f * fadeAlpha * blurFade), 255, 255, 255));
+        }
+        batch.drawRoundedRectWithOutline(
+                x, y, leftW, h, islandRadius,
+                brandBg, 1.1f * hudScale, ColorUtil.withAlpha(accent, 0.72f * fadeAlpha)
+        );
+
+        batch.beginScissor(x + 1.0f, y, Math.max(1.0f, leftW - 2.0f), h, canvasW, canvasH);
+        if (useIconBrand) {
+            float logoSize = 20.0f * hudScale;
+            batch.drawTexturedRect(
+                    logoTex.getTextureId(),
+                    x + (leftW - logoSize) * 0.5f,
+                    y + (h - logoSize) * 0.5f,
+                    logoSize, logoSize,
+                    0.0f, 0.0f, 1.0f, 1.0f,
+                    ColorUtil.withAlpha(accent, fadeAlpha)
+            );
+        } else {
+            float scaledFont = FONT_SIZE * hudScale;
+            float textW = FontRenderer.getWidth(brand, scaledFont);
+            float textY = y + (h - FontRenderer.getHeight(scaledFont)) * 0.5f;
+            FontRenderer.drawText(batch, brand, x + (leftW - textW) * 0.5f, textY, scaledFont, ColorUtil.withAlpha(brandAccent, fadeAlpha));
+        }
+        batch.endScissor();
+
+        // 2. Правая стеклянная плашка с информацией (с зазором 4 px)
+        if (SEGMENTS.isEmpty()) {
+            return;
+        }
+        float infoX = x + leftW + gap;
+        float infoW = totalW - leftW - gap;
+        if (infoW <= 6.0f) {
+            return;
+        }
+
+        int infoBg = ColorUtil.argb((int) (226.0f * uiOpacity * fadeAlpha), 13, 15, 20);
+        int infoBorder = ColorUtil.argb((int) (40 * fadeAlpha), 255, 255, 255);
+        batch.drawShadow(infoX, y, infoW, h, islandRadius, 10.0f * hudScale, ColorUtil.argb((int) (85 * fadeAlpha), 0, 0, 0));
+        if (blurredTex != 0 && blurFade > 0.001f) {
+            blur.drawBlurredRect(batch, blurredTex, infoX, y, infoW, h, islandRadius, canvasW, canvasH,
+                    ColorUtil.argb((int) (255.0f * fadeAlpha * blurFade), 255, 255, 255));
+        }
+        batch.drawRoundedRectWithOutline(infoX, y, infoW, h, islandRadius, infoBg, 1.0f * hudScale, infoBorder);
+
+        batch.beginScissor(infoX + 1.0f, y, Math.max(1.0f, infoW - 2.0f), h, canvasW, canvasH);
+        float scaledFont = FONT_SIZE * hudScale;
+        float textY = y + (h - FontRenderer.getHeight(scaledFont)) * 0.5f;
+        float dotSize = SEP_DOT_SIZE * hudScale;
+        float dotY = y + (h - dotSize) * 0.5f;
+        float scaledGap = SEP_GAP * hudScale;
+        int dotColor = ColorUtil.withAlpha(accent, 0.78f * fadeAlpha);
+        int infoColor = ColorUtil.argb((int) (238 * fadeAlpha), 229, 231, 235);
+
+        float curX = infoX + 11.0f * hudScale;
+        for (int i = 0; i < SEGMENTS.size(); i++) {
+            String seg = SEGMENTS.get(i);
+            if (i > 0) {
+                curX += scaledGap;
+                batch.drawRoundedRect(curX, dotY, dotSize, dotSize, dotSize * 0.5f, dotColor);
+                curX += dotSize + scaledGap;
+            }
+            FontRenderer.drawText(batch, seg, curX, textY, scaledFont, infoColor);
+            curX += FontRenderer.getWidth(seg, scaledFont);
+        }
+        batch.endScissor();
+    }
+
+    private static void renderSingleRowLayout(RenderBatch2D batch, KawaseBlur blur, int blurredTex, float blurFade,
+                                              float canvasW, float canvasH,
+                                              float x, float y, float w, float h, float hudScale,
+                                              boolean isMinimal,
+                                              String brand, Texture2D logoTex, boolean useIconBrand,
+                                              int accent, int brandAccent, float uiOpacity) {
+        if (!isMinimal) {
+            // Классическая круглая капсула: borderRadius = height / 2
+            float pillRadius = h * 0.5f;
+            int borderColor = ColorUtil.withAlpha(accent, 0.45f * fadeAlpha);
+            int bgColor = ColorUtil.argb((int) (235.0f * uiOpacity * fadeAlpha), 13, 15, 18);
+
+            batch.drawShadow(x, y, w, h, pillRadius, 12.0f * hudScale,
+                    ColorUtil.argb((int) (90 * fadeAlpha), 0, 0, 0));
+
+            if (blurredTex != 0 && blurFade > 0.001f) {
+                blur.drawBlurredRect(
+                        batch, blurredTex,
+                        x, y, w, h,
+                        pillRadius, canvasW, canvasH,
+                        ColorUtil.argb((int) (255.0f * fadeAlpha * blurFade), 255, 255, 255)
+                );
+            }
+
+            batch.drawRoundedRectWithOutline(
+                    x, y, w, h,
+                    pillRadius, bgColor, 1.0f * hudScale, borderColor
             );
         }
 
-        batch.drawRoundedRectWithOutline(
-                smoothX, smoothY, scaledW, scaledH,
-                scaledRadius, bgColor, 1.0f * hudScale, borderColor
-        );
-
-        // Текст и разделители с scissor-клиппингом внутри плавно меняющейся капсулы
-        batch.beginScissor(smoothX + 1.0f, smoothY, Math.max(1.0f, scaledW - 2.0f), scaledH, canvasW, canvasH);
+        batch.beginScissor(x + 1.0f, y, Math.max(1.0f, w - 2.0f), h, canvasW, canvasH);
 
         float scaledFont = FONT_SIZE * hudScale;
         float scaledDot = SEP_DOT_SIZE * hudScale;
         float scaledGap = SEP_GAP * hudScale;
-        float textY = smoothY + (scaledH - FontRenderer.getHeight(scaledFont)) * 0.5f;
-        float dotY = smoothY + (scaledH - scaledDot) * 0.5f;
-        float curX = smoothX + PAD_X * hudScale;
+        float scaledFirstGap = (useIconBrand ? ICON_SEP_GAP : SEP_GAP) * hudScale;
+        float leftPad = (useIconBrand ? ICON_PAD_LEFT : PAD_X) * hudScale;
+        float textY = y + (h - FontRenderer.getHeight(scaledFont)) * 0.5f;
+        float dotY = y + (h - scaledDot) * 0.5f;
+        float curX = x + leftPad;
+        int shadowCol = ColorUtil.argb((int) (175 * fadeAlpha), 0, 0, 0);
+        float shOff = 1.15f * hudScale;
 
-        // Акцентный индикатор слева + бренд NebulaVisuals
-        FontRenderer.drawText(batch, brand, curX, textY, scaledFont, ColorUtil.withAlpha(brandAccent, fadeAlpha));
-        curX += brandW * hudScale;
+        if (useIconBrand) {
+            float scaledLogo = BRAND_ICON_SIZE * hudScale;
+            float logoY = y + (h - scaledLogo) * 0.5f;
+            if (isMinimal) {
+                batch.drawTexturedRect(
+                        logoTex.getTextureId(),
+                        curX + shOff, logoY + shOff, scaledLogo, scaledLogo,
+                        0.0f, 0.0f, 1.0f, 1.0f,
+                        shadowCol
+                );
+            }
+            batch.drawTexturedRect(
+                    logoTex.getTextureId(),
+                    curX, logoY, scaledLogo, scaledLogo,
+                    0.0f, 0.0f, 1.0f, 1.0f,
+                    ColorUtil.withAlpha(accent, fadeAlpha)
+            );
+            curX += scaledLogo;
+        } else {
+            if (isMinimal) {
+                FontRenderer.drawText(batch, brand, curX + shOff, textY + shOff, scaledFont, shadowCol);
+            }
+            FontRenderer.drawText(batch, brand, curX, textY, scaledFont, ColorUtil.withAlpha(brandAccent, fadeAlpha));
+            curX += FontRenderer.getWidth(brand, scaledFont);
+        }
 
-        int dotColor = ColorUtil.withAlpha(accent, 0.78f * fadeAlpha);
-        int infoColor = ColorUtil.argb((int) (238 * fadeAlpha), 229, 231, 235);
+        int dotColor = ColorUtil.withAlpha(accent, 0.82f * fadeAlpha);
+        int infoColor = ColorUtil.argb((int) (242 * fadeAlpha), 232, 235, 242);
 
-        for (String seg : SEGMENTS) {
-            curX += scaledGap;
+        for (int i = 0; i < SEGMENTS.size(); i++) {
+            String seg = SEGMENTS.get(i);
+            curX += (i == 0) ? scaledFirstGap : scaledGap;
+            if (isMinimal) {
+                batch.drawRoundedRect(curX + shOff, dotY + shOff, scaledDot, scaledDot, scaledDot * 0.5f, shadowCol);
+            }
             batch.drawRoundedRect(curX, dotY, scaledDot, scaledDot, scaledDot * 0.5f, dotColor);
             curX += scaledDot + scaledGap;
 
+            if (isMinimal) {
+                FontRenderer.drawText(batch, seg, curX + shOff, textY + shOff, scaledFont, shadowCol);
+            }
             FontRenderer.drawText(batch, seg, curX, textY, scaledFont, infoColor);
             curX += FontRenderer.getWidth(seg, scaledFont);
         }
 
         batch.endScissor();
-        batch.end();
     }
 
     private static float computeHudDelta() {
@@ -300,7 +573,6 @@ public final class WatermarkRenderer {
                                              float wmX, float baseY, float wmW, float wmH, float canvasH) {
         var bossbarChanger = ModuleManager.getBossbarChangerModule();
         if (bossbarChanger != null && bossbarChanger.isEnabled()) {
-            // При активном BossbarChanger боссбар сам уступает место Watermark во всех позициях
             return baseY;
         }
         if (client.inGameHud == null) return baseY;
@@ -315,7 +587,6 @@ public final class WatermarkRenderer {
         int scaledW = Math.max(1, client.getWindow().getScaledWidth());
         int scaledH = Math.max(1, client.getWindow().getScaledHeight());
 
-        // Повторяем геометрию BossBarHud.render(): старт y = 12, шаг = 19px (10 + 9), высота бара = 5px, лимит y < scaledH / 3
         int curScaledY = 12;
         int bottomScaledY = 0;
         int maxHalfWidth = 91;

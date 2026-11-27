@@ -3,11 +3,15 @@ package org.itzmr.nebulavisuals.mixin.client;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.util.math.MathHelper;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -15,26 +19,32 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 /**
- * Реализует плавное открытие ({@code Scale 0.94 -> 1.0} + {@code Fade}) исключительно для контейнеров/инвентаря
- * ({@link HandledScreen}) и выезд снизу вверх + {@code Fade} для {@link ChatScreen},
- * не затрагивая меню паузы ({@code ESC}) и экраны настроек.
+ * Реализует плавное открытие и закрытие для контейнеров/инвентаря ({@link HandledScreen}),
+ * {@link ChatScreen} и меню паузы ({@link GameMenuScreen}).
  */
 @Mixin(Screen.class)
 public abstract class ScreenMixin implements AnimatedScreenAccess {
     @Unique private static final float GUI_BASE_SPEED = 4.8f;
+    @Unique private static final float CLOSE_DURATION_SEC = 0.14f;
     @Unique private static final float MIN_OPEN_SCALE = 0.94f;
-    @Unique private static final float CHAT_SLIDE_OFFSET_PX = 18.0f;
+    @Unique private static final float MIN_CLOSE_SCALE = 0.90f;
+    @Unique private static final float CHAT_OPEN_SLIDE_PX = 18.0f;
+    @Unique private static final float CHAT_CLOSE_SLIDE_PX = 28.0f;
 
     @Shadow public int width;
     @Shadow public int height;
+    @Shadow @Nullable protected MinecraftClient client;
 
     @Shadow protected abstract void setWidgetAlpha(float alpha);
 
     @Unique private float nebulavisuals$animProgress = 0.0f;
     @Unique private long nebulavisuals$lastFrameNs = 0L;
+    @Unique private boolean nebulavisuals$closing = false;
+    @Unique private boolean nebulavisuals$forceClosing = false;
     @Unique private boolean nebulavisuals$appliedTransform = false;
     @Unique private boolean nebulavisuals$modifiedWidgetAlpha = false;
 
@@ -49,44 +59,111 @@ public abstract class ScreenMixin implements AnimatedScreenAccess {
     }
 
     @Unique
+    private boolean nebulavisuals$isPauseScreen() {
+        return (Object) this instanceof GameMenuScreen g && g.shouldShowMenu();
+    }
+
+    @Unique
     private boolean nebulavisuals$isAnimatedScreen() {
-        return this.nebulavisuals$isContainerScreen() || this.nebulavisuals$isChatScreen();
+        return this.nebulavisuals$isContainerScreen()
+                || this.nebulavisuals$isChatScreen()
+                || this.nebulavisuals$isPauseScreen();
     }
 
     @Override
     public boolean nebulavisuals$isScaleActive() {
         return AnimationsModule.isGuiAnimationsActive()
                 && this.nebulavisuals$isContainerScreen()
-                && this.nebulavisuals$animProgress < 1.0f;
+                && (this.nebulavisuals$animProgress < 1.0f || this.nebulavisuals$closing);
     }
 
     @Override
     public float nebulavisuals$getScale() {
-        float eased = AnimationsModule.easeOutCubic(this.nebulavisuals$animProgress);
-        return MathHelper.lerp(eased, MIN_OPEN_SCALE, 1.0f);
+        float eased = this.nebulavisuals$getEasedAlpha();
+        float minScale = this.nebulavisuals$closing ? MIN_CLOSE_SCALE : MIN_OPEN_SCALE;
+        return MathHelper.lerp(eased, minScale, 1.0f);
     }
 
     @Override
     public float nebulavisuals$getEasedAlpha() {
+        if (this.nebulavisuals$closing) {
+            return MathHelper.clamp(1.0f - AnimationsModule.easeOutCubic(1.0f - this.nebulavisuals$animProgress), 0.0f, 1.0f);
+        }
         return AnimationsModule.easeOutCubic(this.nebulavisuals$animProgress);
+    }
+
+    @Override
+    public boolean nebulavisuals$isClosing() {
+        return this.nebulavisuals$closing;
+    }
+
+    @Override
+    public boolean nebulavisuals$isForceClosing() {
+        return this.nebulavisuals$forceClosing;
+    }
+
+    @Override
+    public boolean nebulavisuals$canAnimateClose() {
+        return AnimationsModule.isGuiAnimationsActive()
+                && !this.nebulavisuals$forceClosing
+                && this.nebulavisuals$isAnimatedScreen();
+    }
+
+    @Override
+    public void nebulavisuals$startClosing() {
+        if (this.nebulavisuals$closing || this.nebulavisuals$forceClosing) {
+            return;
+        }
+        this.nebulavisuals$closing = true;
+        this.nebulavisuals$lastFrameNs = System.nanoTime();
+        if (this.nebulavisuals$animProgress <= 0.0f) {
+            this.nebulavisuals$animProgress = 0.05f;
+        }
+    }
+
+    @Override
+    public void nebulavisuals$abortClosing() {
+        this.nebulavisuals$closing = false;
+        this.nebulavisuals$forceClosing = true;
+        this.nebulavisuals$lastFrameNs = 0L;
+        if (this.nebulavisuals$modifiedWidgetAlpha) {
+            this.setWidgetAlpha(1.0f);
+            this.nebulavisuals$modifiedWidgetAlpha = false;
+        }
     }
 
     @Inject(method = "onDisplayed", at = @At("HEAD"))
     private void nebulavisuals$resetOpenAnimation(CallbackInfo ci) {
         this.nebulavisuals$animProgress = 0.0f;
         this.nebulavisuals$lastFrameNs = 0L;
+        this.nebulavisuals$closing = false;
+        this.nebulavisuals$forceClosing = false;
         this.nebulavisuals$appliedTransform = false;
     }
 
-    @Inject(method = "renderWithTooltip", at = @At("HEAD"))
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void nebulavisuals$ignoreKeysWhileClosing(KeyInput keyInput, CallbackInfoReturnable<Boolean> cir) {
+        if (this.nebulavisuals$closing) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "renderWithTooltip", at = @At("HEAD"), cancellable = true)
     private void nebulavisuals$updateOpenAnimation(DrawContext context, int mouseX, int mouseY, float deltaTicks, CallbackInfo ci) {
         if (!AnimationsModule.isGuiAnimationsActive() || !this.nebulavisuals$isAnimatedScreen()) {
+            if (this.nebulavisuals$closing && !this.nebulavisuals$forceClosing) {
+                this.nebulavisuals$closing = false;
+                this.nebulavisuals$forceClosing = true;
+                this.nebulavisuals$restoreWidgetAlpha();
+                if (this.client != null) {
+                    this.client.setScreen(null);
+                    ci.cancel();
+                    return;
+                }
+            }
             this.nebulavisuals$animProgress = 1.0f;
             this.nebulavisuals$lastFrameNs = 0L;
-            if (this.nebulavisuals$modifiedWidgetAlpha) {
-                this.setWidgetAlpha(1.0f);
-                this.nebulavisuals$modifiedWidgetAlpha = false;
-            }
+            this.nebulavisuals$restoreWidgetAlpha();
             return;
         }
 
@@ -98,13 +175,39 @@ public abstract class ScreenMixin implements AnimatedScreenAccess {
 
         AnimationsModule animations = ModuleManager.getAnimationsModule();
         float speed = animations != null ? animations.getSpeedMultiplier() : 1.2f;
-        this.nebulavisuals$animProgress = Math.min(1.0f, this.nebulavisuals$animProgress + deltaTime * GUI_BASE_SPEED * speed);
 
-        if (this.nebulavisuals$animProgress < 1.0f) {
-            float eased = AnimationsModule.easeOutCubic(this.nebulavisuals$animProgress);
-            this.setWidgetAlpha(MathHelper.clamp(eased, 0.02f, 1.0f));
-            this.nebulavisuals$modifiedWidgetAlpha = true;
-        } else if (this.nebulavisuals$modifiedWidgetAlpha) {
+        if (this.nebulavisuals$closing) {
+            float closeDuration = CLOSE_DURATION_SEC / MathHelper.clamp(speed / 1.2f, 0.7f, 1.8f);
+            this.nebulavisuals$animProgress = Math.max(0.0f, this.nebulavisuals$animProgress - deltaTime / Math.max(0.05f, closeDuration));
+            if (this.nebulavisuals$animProgress <= 0.001f) {
+                this.nebulavisuals$animProgress = 0.0f;
+                this.nebulavisuals$closing = false;
+                this.nebulavisuals$forceClosing = true;
+                this.nebulavisuals$restoreWidgetAlpha();
+                if (this.client != null) {
+                    this.client.setScreen(null);
+                }
+                ci.cancel();
+                return;
+            }
+        } else {
+            this.nebulavisuals$animProgress = Math.min(1.0f, this.nebulavisuals$animProgress + deltaTime * GUI_BASE_SPEED * speed);
+        }
+
+        if (!this.nebulavisuals$isPauseScreen()) {
+            if (this.nebulavisuals$animProgress < 1.0f || this.nebulavisuals$closing) {
+                float eased = this.nebulavisuals$getEasedAlpha();
+                this.setWidgetAlpha(MathHelper.clamp(eased, 0.02f, 1.0f));
+                this.nebulavisuals$modifiedWidgetAlpha = true;
+            } else {
+                this.nebulavisuals$restoreWidgetAlpha();
+            }
+        }
+    }
+
+    @Unique
+    private void nebulavisuals$restoreWidgetAlpha() {
+        if (this.nebulavisuals$modifiedWidgetAlpha) {
             this.setWidgetAlpha(1.0f);
             this.nebulavisuals$modifiedWidgetAlpha = false;
         }
@@ -121,13 +224,15 @@ public abstract class ScreenMixin implements AnimatedScreenAccess {
         this.nebulavisuals$appliedTransform = false;
         if (!AnimationsModule.isGuiAnimationsActive()
                 || !this.nebulavisuals$isAnimatedScreen()
-                || this.nebulavisuals$animProgress >= 1.0f) {
+                || this.nebulavisuals$isPauseScreen()
+                || (this.nebulavisuals$animProgress >= 1.0f && !this.nebulavisuals$closing)) {
             return;
         }
 
-        float eased = AnimationsModule.easeOutCubic(this.nebulavisuals$animProgress);
+        float eased = this.nebulavisuals$getEasedAlpha();
         if (this.nebulavisuals$isChatScreen()) {
-            float offsetY = CHAT_SLIDE_OFFSET_PX * (1.0f - eased);
+            float slideRange = this.nebulavisuals$closing ? CHAT_CLOSE_SLIDE_PX : CHAT_OPEN_SLIDE_PX;
+            float offsetY = slideRange * (1.0f - eased);
             if (offsetY > 0.01f) {
                 context.getMatrices().pushMatrix();
                 context.getMatrices().translate(0.0f, offsetY);
@@ -136,7 +241,7 @@ public abstract class ScreenMixin implements AnimatedScreenAccess {
             return;
         }
 
-        float scale = MathHelper.lerp(eased, MIN_OPEN_SCALE, 1.0f);
+        float scale = this.nebulavisuals$getScale();
         float centerX = this.width / 2.0f;
         float centerY = this.height / 2.0f;
         context.getMatrices().pushMatrix();

@@ -2,6 +2,7 @@ package me.itzmr.nebulavisuals.render.engine2d.screen;
 
 import me.itzmr.nebulavisuals.alt.AltManager;
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.LocalizationManager;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
 import me.itzmr.nebulavisuals.render.engine2d.animation.Animation;
 import me.itzmr.nebulavisuals.render.engine2d.animation.AnimationEngine;
@@ -13,6 +14,7 @@ import me.itzmr.nebulavisuals.render.engine2d.util.ColorUtil;
 import me.itzmr.nebulavisuals.render.engine2d.util.IconAtlas;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.texture.GlTexture;
 import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
@@ -23,15 +25,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Минималистичный экран управления оффлайн-аккаунтами Nebula Visuals.
+ * Экран управления оффлайн-аккаунтами Nebula Visuals ({@code Accounts} / {@code Аккаунты}).
  *
- * <p>Реализован полностью на кастомном 2D-движке ({@link RenderBatch2D}, {@link KawaseBlur},
- * {@code Medeo Light}, {@link IconAtlas}) с поддержкой {@code glScissor}-скроллинга,
- * текстового поля с выделением/буфером обмена ({@code Ctrl+V}) и генератором ников.</p>
+ * <p>В главном меню рендерит космический GLSL-шейдер на фоне; в мире — живой мир с {@link KawaseBlur}.
+ * Окно выполнено в стиле Flat Dark Glassmorphism с внутренним размытием стекла,
+ * капсульными кнопками и полной RU/EN локализацией.</p>
  */
-public class AltManagerScreen extends NebulaScreen {
-    private static final float MAX_WIN_WIDTH = 540.0f;
-    private static final float MAX_WIN_HEIGHT = 480.0f;
+public class AccountsScreen extends NebulaScreen {
+    private static final float MAX_WIN_WIDTH = 520.0f;
+    private static final float MAX_WIN_HEIGHT = 460.0f;
     private static final float WIN_RADIUS = 18.0f;
     private static final float PAD_X = 22.0f;
     private static final float PAD_TOP = 20.0f;
@@ -48,7 +50,6 @@ public class AltManagerScreen extends NebulaScreen {
     private boolean closing = false;
     private boolean sessionOpened = false;
 
-    // Состояние текстового поля
     private final StringBuilder inputText = new StringBuilder();
     private int cursorIndex = 0;
     private int selectionAnchor = 0;
@@ -58,25 +59,22 @@ public class AltManagerScreen extends NebulaScreen {
     private long lastClickTimeMs = 0L;
     private int clickStreak = 0;
 
-    // Сообщение статуса/валидации под строкой ввода
     private String statusText = "";
     private boolean statusIsError = false;
     private float statusTimer = 0.0f;
 
-    // Скролл списка сохранённых аккаунтов
     private float scrollOffset = 0.0f;
     private float targetScroll = 0.0f;
     private float maxScroll = 0.0f;
 
-    // Плавный hover для кнопок и карточек
     private float backHover = 0.0f;
     private float randomHover = 0.0f;
     private float loginHover = 0.0f;
     private final Map<String, Float> cardHoverAnim = new HashMap<>();
     private final Map<String, Float> deleteHoverAnim = new HashMap<>();
 
-    public AltManagerScreen(@Nullable Screen parentScreen) {
-        super(Text.literal("Nebula Alt Manager"));
+    public AccountsScreen(@Nullable Screen parentScreen) {
+        super(Text.literal("Accounts"));
         this.parentScreen = parentScreen;
         this.enableBackgroundBlur = false;
     }
@@ -135,69 +133,57 @@ public class AltManagerScreen extends NebulaScreen {
         KawaseBlur blur = NebulaRenderEngine.getBlur();
 
         float progress = Math.clamp(openAnim.getValue(), 0.0f, 1.0f);
+        boolean inWorld = client != null && client.world != null;
+        boolean shaderDrawn = false;
+        if (!inWorld) {
+            shaderDrawn = NebulaSpaceBackground.draw(client, framebufferWidth, framebufferHeight);
+        }
+
         float blurStrength = ClientSettings.getBlurStrength();
         float blurFade = blurStrength <= 0.01f ? 0.0f : Math.clamp(blurStrength / 0.25f, 0.0f, 1.0f);
-        boolean inWorld = client != null && client.world != null;
-
         int blurredTex = 0;
-        if (inWorld && progress > 0.005f && blurFade > 0.001f && client.getFramebuffer() != null
-                && framebufferWidth > 0 && framebufferHeight > 0) {
-            if (client.getFramebuffer().getColorAttachment() instanceof GlTexture glTexture) {
-                int fbTexture = glTexture.getGlId();
-                if (fbTexture > 0) {
-                    float deepOff = Math.clamp(BLUR_OFFSET * blurStrength, 0.35f, 4.5f);
-                    blurredTex = blur.renderBlur(fbTexture, framebufferWidth, framebufferHeight, BLUR_PASSES, deepOff);
-                }
+        if (blur != null && progress > 0.005f && blurFade > 0.001f && client != null && client.getFramebuffer() != null
+                && framebufferWidth > 0 && framebufferHeight > 0
+                && client.getFramebuffer().getColorAttachment() instanceof GlTexture glTexture
+                && !glTexture.isClosed()) {
+            int fbTexture = glTexture.getGlId();
+            if (fbTexture > 0) {
+                float deepOff = Math.clamp(BLUR_OFFSET * blurStrength, 0.35f, 4.5f);
+                blurredTex = blur.renderBlur(fbTexture, framebufferWidth, framebufferHeight, BLUR_PASSES, deepOff);
             }
         }
 
         batch.begin(canvasWidth, canvasHeight, uiScale);
-
-        if (inWorld) {
-            if (blurredTex != 0 && blurFade > 0.001f) {
-                batch.drawTexturedRect(
-                        blurredTex,
-                        0.0f, 0.0f, canvasWidth, canvasHeight,
-                        0.0f, 1.0f, 1.0f, 0.0f,
-                        ColorUtil.argb((int) (130.0f * progress * blurFade), 255, 255, 255)
+        try {
+            if (inWorld) {
+                if (blurredTex != 0 && blurFade > 0.001f) {
+                    batch.drawTexturedRect(
+                            blurredTex,
+                            0.0f, 0.0f, canvasWidth, canvasHeight,
+                            0.0f, 1.0f, 1.0f, 0.0f,
+                            ColorUtil.argb((int) (130.0f * progress * blurFade), 255, 255, 255)
+                    );
+                }
+                batch.drawRect(0.0f, 0.0f, canvasWidth, canvasHeight,
+                        ColorUtil.argb((int) (75.0f * progress), 6, 8, 12));
+            } else if (!shaderDrawn) {
+                batch.drawGradientRoundedRect(
+                        0.0f, 0.0f, canvasWidth, canvasHeight, 0.0f,
+                        0xFF130D24, 0xFF100B20, 0xFF0A0714, 0xFF0A0714
                 );
             }
-            batch.drawRect(0.0f, 0.0f, canvasWidth, canvasHeight,
-                    ColorUtil.argb((int) (75.0f * progress), 6, 8, 12));
-        } else {
-            // На TitleScreen игровой мир не загружен: рисуем глубокий минималистичный градиент без артефактов буфера
-            renderMenuBackdrop(batch);
+
+            if (progress > 0.005f) {
+                float scale = 0.95f + 0.05f * progress;
+                renderWindow(batch, blur, blurredTex, blurFade, vMouseX, vMouseY, scale, progress, dt);
+            }
+        } finally {
+            batch.end();
         }
-
-        if (progress > 0.005f) {
-            float scale = 0.95f + 0.05f * progress;
-            renderWindow(batch, blur, blurredTex, blurFade, vMouseX, vMouseY, scale, progress, dt);
-        }
-
-        batch.end();
-    }
-
-    private void renderMenuBackdrop(RenderBatch2D batch) {
-        int accent = ClientSettings.getAccentColor();
-        int topLeft = 0xFF07090E;
-        int topRight = 0xFF0A0D16;
-        int bottomLeft = ColorUtil.lerp(0xFF090C14, accent, 0.05f);
-        int bottomRight = 0xFF0D111B;
-        batch.drawGradientRoundedRect(0.0f, 0.0f, canvasWidth, canvasHeight, 0.0f, topLeft, topRight, bottomRight, bottomLeft);
-        batch.drawShadow(
-                canvasWidth * 0.5f - 280.0f,
-                canvasHeight * 0.5f - 240.0f,
-                560.0f,
-                480.0f,
-                24.0f,
-                90.0f,
-                ColorUtil.withAlpha(accent, 0.08f)
-        );
     }
 
     @Override
     protected void onRender(RenderBatch2D batch, float mouseX, float mouseY, float dt) {
-        // Отрисовка выполняется в render(...) для координации с KawaseBlur.
     }
 
     @Override
@@ -235,10 +221,10 @@ public class AltManagerScreen extends NebulaScreen {
         float sw = L.winW * scale;
         float sh = L.winH * scale;
         float uiOpacity = ClientSettings.getUiOpacity();
-        int accent = ClientSettings.getAccentColor();
+        int accent = NebulaUiHelper.getMenuAccent();
 
-        // Тень и матовое стекло
-        batch.drawShadow(sx, sy, sw, sh, WIN_RADIUS * scale, 28.0f * scale, ColorUtil.argb((int) (140 * alpha), 0, 0, 0));
+        // Тень и матовое стекло Flat Dark Glassmorphism с KawaseBlur внутри окна
+        batch.drawShadow(sx, sy, sw, sh, WIN_RADIUS * scale, 28.0f * scale, ColorUtil.argb((int) (145 * alpha), 0, 0, 0));
         if (blurredTex != 0 && blurFade > 0.001f) {
             blur.drawBlurredRect(
                     batch, blurredTex,
@@ -248,44 +234,58 @@ public class AltManagerScreen extends NebulaScreen {
             );
         }
 
-        batch.drawGradientRoundedRect(
-                sx, sy, sw, sh, WIN_RADIUS * scale,
-                ColorUtil.argb((int) (212.0f * uiOpacity * alpha), 15, 18, 24),
-                ColorUtil.argb((int) (216.0f * uiOpacity * alpha), 13, 15, 20),
-                ColorUtil.argb((int) (224.0f * uiOpacity * alpha), 11, 13, 17),
-                ColorUtil.argb((int) (216.0f * uiOpacity * alpha), 13, 15, 20)
-        );
-        batch.drawOutlineRoundedRect(sx, sy, sw, sh, WIN_RADIUS * scale, 1.0f * scale,
-                ColorUtil.argb((int) (140 * alpha), 58, 62, 74));
+        int glassBg = ColorUtil.argb((int) (182.0f * uiOpacity * alpha), 15, 16, 26);
+        int glassBorder = ColorUtil.argb((int) (34.0f * alpha), 255, 255, 255);
+        batch.drawRoundedRectWithOutline(sx, sy, sw, sh, WIN_RADIUS * scale, glassBg, 1.0f * scale, glassBorder);
 
-        // 1. Заголовок и кнопка Back
+        // 1. Заголовок (с иконкой если есть в атласе) и капсульная кнопка Back
+        float titleStartX = L.contentX;
+        if (IconAtlas.hasGlyph(IconAtlas.Icon.ACCOUNT_CIRCLE)) {
+            float iconSize = 18.0f;
+            IconAtlas.drawIcon(
+                    batch, IconAtlas.Icon.ACCOUNT_CIRCLE,
+                    scaleX(titleStartX + iconSize * 0.5f, cx, scale),
+                    scaleY(L.headerY + 13.0f, cy, scale),
+                    iconSize * scale,
+                    ColorUtil.withAlpha(accent, alpha)
+            );
+            titleStartX += iconSize + 8.0f;
+        }
         FontRenderer.drawText(
-                batch, "Alt Manager",
-                scaleX(L.contentX, cx, scale),
+                batch, LocalizationManager.tr("accounts.title"),
+                scaleX(titleStartX, cx, scale),
                 scaleY(L.headerY + 2.0f, cy, scale),
-                20.0f * scale,
+                19.0f * scale,
                 ColorUtil.argb((int) (255 * alpha), 255, 255, 255)
         );
 
         boolean overBack = isInside(mx, my, L.backX, L.backY, L.backW, L.backH);
         backHover = AnimationEngine.expLerp(backHover, overBack ? 1.0f : 0.0f, 16.0f, dt);
-        int backBg = ColorUtil.lerp(
-                ColorUtil.argb((int) (160.0f * uiOpacity * alpha), 24, 28, 36),
-                ColorUtil.argb((int) (210.0f * uiOpacity * alpha), 36, 42, 54),
-                backHover
-        );
-        int backBorder = ColorUtil.lerp(
-                ColorUtil.argb((int) (120 * alpha), 55, 62, 78),
-                ColorUtil.withAlpha(accent, 0.75f * alpha),
-                backHover
-        );
+        float backSx = scaleX(L.backX, cx, scale);
+        float backSy = scaleY(L.backY, cy, scale);
+        float backSw = L.backW * scale;
+        float backSh = L.backH * scale;
+        float backRad = backSh * 0.5f;
+
+        if (backHover > 0.04f) {
+            batch.drawShadow(backSx, backSy, backSw, backSh, backRad, 10.0f * scale, ColorUtil.withAlpha(accent, 0.16f * backHover * alpha));
+        }
         batch.drawRoundedRectWithOutline(
-                scaleX(L.backX, cx, scale), scaleY(L.backY, cy, scale),
-                L.backW * scale, L.backH * scale, 8.0f * scale,
-                backBg, 1.0f * scale, backBorder
+                backSx, backSy, backSw, backSh, backRad,
+                ColorUtil.lerp(
+                        ColorUtil.argb((int) (190.0f * alpha), 35, 32, 48),
+                        ColorUtil.argb((int) (225.0f * alpha), 49, 45, 68),
+                        backHover
+                ),
+                1.0f * scale,
+                ColorUtil.lerp(
+                        ColorUtil.argb((int) (26 * alpha), 255, 255, 255),
+                        ColorUtil.withAlpha(accent, 0.78f * alpha),
+                        backHover
+                )
         );
-        String backLabel = "Back";
-        float backFont = 12.5f;
+        String backLabel = LocalizationManager.tr("accounts.back");
+        float backFont = 11.8f;
         float backTextX = L.backX + (L.backW - FontRenderer.getWidth(backLabel, backFont)) * 0.5f;
         float backTextY = L.backY + (L.backH - FontRenderer.getHeight(backFont)) * 0.5f;
         FontRenderer.drawText(
@@ -295,57 +295,57 @@ public class AltManagerScreen extends NebulaScreen {
                 ColorUtil.withAlpha(overBack ? 0xFFFFFFFF : 0xFFE5E7EB, alpha)
         );
 
-        // 2. Верхняя панель статуса: Current: <username> с зелёным индикатором
+        // 2. Панель статуса: Текущий: <username>
         batch.drawRoundedRectWithOutline(
                 scaleX(L.contentX, cx, scale), scaleY(L.statusY, cy, scale),
-                L.contentW * scale, L.statusH * scale, 10.0f * scale,
-                ColorUtil.argb((int) (165.0f * uiOpacity * alpha), 18, 21, 28),
+                L.contentW * scale, L.statusH * scale, (L.statusH * 0.5f) * scale,
+                ColorUtil.argb((int) (145.0f * uiOpacity * alpha), 22, 23, 36),
                 1.0f * scale,
-                ColorUtil.argb((int) (105 * alpha), 44, 50, 62)
+                ColorUtil.argb((int) (24 * alpha), 255, 255, 255)
         );
 
-        float dotSize = 8.0f;
+        float dotSize = 7.0f;
         batch.drawRoundedRect(
-                scaleX(L.contentX + 12.0f, cx, scale),
+                scaleX(L.contentX + 14.0f, cx, scale),
                 scaleY(L.statusY + (L.statusH - dotSize) * 0.5f, cy, scale),
-                dotSize * scale, dotSize * scale, 4.0f * scale,
+                dotSize * scale, dotSize * scale, 3.5f * scale,
                 ColorUtil.withAlpha(0xFF10B981, alpha)
         );
 
         String currentUser = AltManager.getCurrentUsername();
-        String prefix = "Current: ";
-        float curFont = 13.0f;
+        String prefix = LocalizationManager.tr("accounts.current") + " ";
+        float curFont = 12.5f;
         float prefixW = FontRenderer.getWidth(prefix, curFont);
         float curTextY = L.statusY + (L.statusH - FontRenderer.getHeight(curFont)) * 0.5f;
         FontRenderer.drawText(
                 batch, prefix,
-                scaleX(L.contentX + 27.0f, cx, scale), scaleY(curTextY, cy, scale),
+                scaleX(L.contentX + 28.0f, cx, scale), scaleY(curTextY, cy, scale),
                 curFont * scale,
                 ColorUtil.argb((int) (185 * alpha), 156, 163, 175)
         );
         FontRenderer.drawText(
                 batch, currentUser,
-                scaleX(L.contentX + 27.0f + prefixW, cx, scale), scaleY(curTextY, cy, scale),
+                scaleX(L.contentX + 28.0f + prefixW, cx, scale), scaleY(curTextY, cy, scale),
                 curFont * scale,
-                ColorUtil.argb((int) (255 * alpha), 255, 255, 255)
+                ColorUtil.withAlpha(accent, alpha)
         );
 
         List<String> accounts = AltManager.getAccounts();
-        String countText = accounts.size() + (accounts.size() == 1 ? " account" : " accounts");
-        float countFont = 11.5f;
+        String countText = formatAccountCount(accounts.size());
+        float countFont = 11.2f;
         float countW = FontRenderer.getWidth(countText, countFont);
         float countY = L.statusY + (L.statusH - FontRenderer.getHeight(countFont)) * 0.5f;
         FontRenderer.drawText(
                 batch, countText,
-                scaleX(L.contentX + L.contentW - 12.0f - countW, cx, scale), scaleY(countY, cy, scale),
+                scaleX(L.contentX + L.contentW - 14.0f - countW, cx, scale), scaleY(countY, cy, scale),
                 countFont * scale,
                 ColorUtil.argb((int) (160 * alpha), 156, 163, 175)
         );
 
-        // 3. Блок быстрого входа / добавления: TextField + Random + Login
+        // 3. Строка ввода + капсулы Random / Login
         renderInputRow(batch, L, cx, cy, scale, alpha, uiOpacity, accent, mx, my, dt);
 
-        // Подсказка / ошибка валидации
+        // Сообщение статуса/валидации
         if (statusTimer > 0.0f && !statusText.isEmpty()) {
             float feedbackFade = Math.min(1.0f, statusTimer / 0.35f) * alpha;
             int msgColor = statusIsError
@@ -353,14 +353,14 @@ public class AltManagerScreen extends NebulaScreen {
                     : ColorUtil.withAlpha(0xFF34D399, feedbackFade);
             FontRenderer.drawText(
                     batch, statusText,
-                    scaleX(L.contentX + 2.0f, cx, scale),
+                    scaleX(L.contentX + 4.0f, cx, scale),
                     scaleY(L.inputY + L.inputH + 5.0f, cy, scale),
-                    11.0f * scale,
+                    10.8f * scale,
                     msgColor
             );
         }
 
-        // 4. Скроллируемый список сохранённых аккаунтов с glScissor
+        // 4. Скроллируемый список сохранённых аккаунтов
         renderAccountList(batch, L, accounts, currentUser, cx, cy, scale, alpha, uiOpacity, accent, mx, my, dt);
     }
 
@@ -371,18 +371,19 @@ public class AltManagerScreen extends NebulaScreen {
         int fieldBorder = errorFlash
                 ? ColorUtil.withAlpha(0xFFEF4444, 0.85f * alpha)
                 : (inputFocused
-                        ? ColorUtil.withAlpha(accent, 0.85f * alpha)
-                        : ColorUtil.argb((int) (115 * alpha), 46, 52, 66));
+                        ? ColorUtil.withAlpha(accent, 0.80f * alpha)
+                        : ColorUtil.argb((int) (26 * alpha), 255, 255, 255));
 
+        float pillRad = (L.inputH * 0.5f) * scale;
         batch.drawRoundedRectWithOutline(
                 scaleX(L.fieldX, cx, scale), scaleY(L.inputY, cy, scale),
-                L.fieldW * scale, L.inputH * scale, 9.0f * scale,
-                ColorUtil.argb((int) (190.0f * uiOpacity * alpha), 11, 13, 18),
-                1.1f * scale, fieldBorder
+                L.fieldW * scale, L.inputH * scale, pillRad,
+                ColorUtil.argb((int) (165.0f * uiOpacity * alpha), 12, 13, 21),
+                1.0f * scale, fieldBorder
         );
 
-        float textSize = 13.0f;
-        float textPadX = 11.0f;
+        float textSize = 12.5f;
+        float textPadX = 14.0f;
         float clipX = L.fieldX + textPadX;
         float clipW = Math.max(20.0f, L.fieldW - textPadX * 2.0f);
         float textY = L.inputY + (L.inputH - FontRenderer.getHeight(textSize)) * 0.5f;
@@ -402,7 +403,7 @@ public class AltManagerScreen extends NebulaScreen {
 
         if (raw.isEmpty()) {
             FontRenderer.drawText(
-                    batch, "Enter username (3-16)...",
+                    batch, LocalizationManager.tr("accounts.placeholder"),
                     scaleX(clipX, cx, scale), scaleY(textY, cy, scale),
                     textSize * scale,
                     ColorUtil.argb((int) (125 * alpha), 156, 163, 175)
@@ -444,53 +445,69 @@ public class AltManagerScreen extends NebulaScreen {
 
         batch.endScissor();
 
-        // Кнопка Random
+        // Кнопка Random (капсула)
         boolean overRandom = isInside(mx, my, L.randomX, L.inputY, L.randomW, L.inputH);
         randomHover = AnimationEngine.expLerp(randomHover, overRandom ? 1.0f : 0.0f, 16.0f, dt);
-        int rndBg = ColorUtil.lerp(
-                ColorUtil.argb((int) (175.0f * uiOpacity * alpha), 24, 28, 36),
-                ColorUtil.argb((int) (220.0f * uiOpacity * alpha), 36, 42, 54),
-                randomHover
-        );
-        int rndBorder = ColorUtil.lerp(
-                ColorUtil.argb((int) (115 * alpha), 54, 60, 74),
-                ColorUtil.withAlpha(accent, 0.70f * alpha),
-                randomHover
-        );
+        float rndSx = scaleX(L.randomX, cx, scale);
+        float rndSy = scaleY(L.inputY, cy, scale);
+        float rndSw = L.randomW * scale;
+        float rndSh = L.inputH * scale;
+        if (randomHover > 0.04f) {
+            batch.drawShadow(rndSx, rndSy, rndSw, rndSh, pillRad, 10.0f * scale, ColorUtil.withAlpha(accent, 0.16f * randomHover * alpha));
+        }
         batch.drawRoundedRectWithOutline(
-                scaleX(L.randomX, cx, scale), scaleY(L.inputY, cy, scale),
-                L.randomW * scale, L.inputH * scale, 9.0f * scale,
-                rndBg, 1.0f * scale, rndBorder
+                rndSx, rndSy, rndSw, rndSh, pillRad,
+                ColorUtil.lerp(
+                        ColorUtil.argb((int) (200 * alpha), 35, 32, 48),
+                        ColorUtil.argb((int) (232 * alpha), 49, 45, 68),
+                        randomHover
+                ),
+                1.0f * scale,
+                ColorUtil.lerp(
+                        ColorUtil.argb((int) (26 * alpha), 255, 255, 255),
+                        ColorUtil.withAlpha(accent, 0.78f * alpha),
+                        randomHover
+                )
         );
-        float btnFont = 12.5f;
-        String rndLabel = "Random";
-        float rndTextX = L.randomX + (L.randomW - FontRenderer.getWidth(rndLabel, btnFont)) * 0.5f;
-        float btnTextY = L.inputY + (L.inputH - FontRenderer.getHeight(btnFont)) * 0.5f;
+        float btnFont = 11.8f;
+        String rndLabel = LocalizationManager.tr("accounts.random");
+        float rndMaxW = Math.max(20.0f, L.randomW - 12.0f);
+        float rndFont = FontRenderer.getWidth(rndLabel, btnFont) > rndMaxW
+                ? Math.max(9.0f, btnFont * (rndMaxW / FontRenderer.getWidth(rndLabel, btnFont)))
+                : btnFont;
+        float rndTextX = L.randomX + (L.randomW - FontRenderer.getWidth(rndLabel, rndFont)) * 0.5f;
+        float rndTextY = L.inputY + (L.inputH - FontRenderer.getHeight(rndFont)) * 0.5f;
         FontRenderer.drawText(
                 batch, rndLabel,
-                scaleX(rndTextX, cx, scale), scaleY(btnTextY, cy, scale),
-                btnFont * scale,
-                ColorUtil.withAlpha(overRandom ? 0xFFFFFFFF : 0xFFD1D5DB, alpha)
+                scaleX(rndTextX, cx, scale), scaleY(rndTextY, cy, scale),
+                rndFont * scale,
+                ColorUtil.withAlpha(overRandom ? 0xFFFFFFFF : 0xFFE5E7EB, alpha)
         );
 
-        // Кнопка Login / Add
+        // Кнопка Login (капсула с акцентной заливкой)
         boolean overLogin = isInside(mx, my, L.loginX, L.inputY, L.loginW, L.inputH);
         loginHover = AnimationEngine.expLerp(loginHover, overLogin ? 1.0f : 0.0f, 16.0f, dt);
+        float loginSx = scaleX(L.loginX, cx, scale);
+        float loginSy = scaleY(L.inputY, cy, scale);
+        float loginSw = L.loginW * scale;
+        float loginSh = L.inputH * scale;
+        if (loginHover > 0.04f) {
+            batch.drawShadow(loginSx, loginSy, loginSw, loginSh, pillRad, 12.0f * scale, ColorUtil.withAlpha(accent, 0.25f * loginHover * alpha));
+        }
         int loginBg = ColorUtil.lerp(
-                ColorUtil.withAlpha(accent, 0.85f * alpha),
-                ColorUtil.withAlpha(ClientSettings.getAccentHoverColor(), 0.96f * alpha),
+                ColorUtil.withAlpha(accent, 0.84f * alpha),
+                ColorUtil.withAlpha(NebulaUiHelper.getMenuAccentHover(), 0.96f * alpha),
                 loginHover
         );
         batch.drawRoundedRect(
-                scaleX(L.loginX, cx, scale), scaleY(L.inputY, cy, scale),
-                L.loginW * scale, L.inputH * scale, 9.0f * scale,
-                loginBg
+                loginSx, loginSy, loginSw, loginSh, pillRad, loginBg
         );
-        String loginLabel = "Login";
+        String loginLabel = LocalizationManager.tr("accounts.login");
         float loginTextX = L.loginX + (L.loginW - FontRenderer.getWidth(loginLabel, btnFont)) * 0.5f;
+        float loginTextY = L.inputY + (L.inputH - FontRenderer.getHeight(btnFont)) * 0.5f;
         FontRenderer.drawText(
                 batch, loginLabel,
-                scaleX(loginTextX, cx, scale), scaleY(btnTextY, cy, scale),
+                scaleX(loginTextX, cx, scale), scaleY(loginTextY, cy, scale),
                 btnFont * scale,
                 ColorUtil.argb((int) (255 * alpha), 255, 255, 255)
         );
@@ -499,18 +516,17 @@ public class AltManagerScreen extends NebulaScreen {
     private void renderAccountList(RenderBatch2D batch, Layout L, List<String> accounts, String currentUser,
                                    float cx, float cy, float scale, float alpha, float uiOpacity, int accent,
                                    float mx, float my, float dt) {
-        // Контейнер списка аккаунтов
         batch.drawRoundedRectWithOutline(
                 scaleX(L.listX, cx, scale), scaleY(L.listY, cy, scale),
-                L.listW * scale, L.listH * scale, 12.0f * scale,
-                ColorUtil.argb((int) (140.0f * uiOpacity * alpha), 10, 12, 16),
+                L.listW * scale, L.listH * scale, 14.0f * scale,
+                ColorUtil.argb((int) (135.0f * uiOpacity * alpha), 11, 12, 20),
                 1.0f * scale,
-                ColorUtil.argb((int) (95 * alpha), 38, 43, 54)
+                ColorUtil.argb((int) (22 * alpha), 255, 255, 255)
         );
 
         float innerPad = 8.0f;
         float cardW = L.listW - innerPad * 2.0f;
-        float cardH = 42.0f;
+        float cardH = 40.0f;
         float cardGap = 6.0f;
         float totalH = accounts.isEmpty() ? 0.0f : accounts.size() * cardH + (accounts.size() - 1) * cardGap;
         float viewportInnerH = L.listH - innerPad * 2.0f;
@@ -528,23 +544,23 @@ public class AltManagerScreen extends NebulaScreen {
         );
 
         if (accounts.isEmpty()) {
-            String emptyTitle = "No saved accounts yet";
-            String emptySub = "Enter a username above or click Random";
-            float tW = FontRenderer.getWidth(emptyTitle, 13.5f);
-            float sW = FontRenderer.getWidth(emptySub, 11.5f);
+            String emptyTitle = LocalizationManager.tr("accounts.empty_title");
+            String emptySub = LocalizationManager.tr("accounts.empty_sub");
+            float tW = FontRenderer.getWidth(emptyTitle, 13.0f);
+            float sW = FontRenderer.getWidth(emptySub, 11.0f);
             float midY = L.listY + L.listH * 0.5f;
             FontRenderer.drawText(
                     batch, emptyTitle,
                     scaleX(L.listX + (L.listW - tW) * 0.5f, cx, scale),
-                    scaleY(midY - 16.0f, cy, scale),
-                    13.5f * scale,
+                    scaleY(midY - 15.0f, cy, scale),
+                    13.0f * scale,
                     ColorUtil.argb((int) (200 * alpha), 209, 213, 219)
             );
             FontRenderer.drawText(
                     batch, emptySub,
                     scaleX(L.listX + (L.listW - sW) * 0.5f, cx, scale),
                     scaleY(midY + 4.0f, cy, scale),
-                    11.5f * scale,
+                    11.0f * scale,
                     ColorUtil.argb((int) (145 * alpha), 156, 163, 175)
             );
         } else {
@@ -570,48 +586,45 @@ public class AltManagerScreen extends NebulaScreen {
                     int bg = active
                             ? ColorUtil.withAlpha(accent, (0.14f + 0.05f * hVal) * alpha)
                             : ColorUtil.lerp(
-                                    ColorUtil.argb((int) (145.0f * uiOpacity * alpha), 18, 21, 28),
-                                    ColorUtil.argb((int) (195.0f * uiOpacity * alpha), 27, 31, 42),
+                                    ColorUtil.argb((int) (165.0f * uiOpacity * alpha), 24, 24, 38),
+                                    ColorUtil.argb((int) (205.0f * uiOpacity * alpha), 36, 35, 54),
                                     hVal
                             );
                     int border = active
-                            ? ColorUtil.withAlpha(accent, 0.90f * alpha)
+                            ? ColorUtil.withAlpha(accent, 0.85f * alpha)
                             : ColorUtil.lerp(
-                                    ColorUtil.argb((int) (85 * alpha), 44, 50, 62),
-                                    ColorUtil.withAlpha(accent, 0.50f * alpha),
+                                    ColorUtil.argb((int) (22 * alpha), 255, 255, 255),
+                                    ColorUtil.withAlpha(accent, 0.55f * alpha),
                                     hVal
                             );
 
                     batch.drawRoundedRectWithOutline(
                             scaleX(cardX, cx, scale), scaleY(curY, cy, scale),
-                            cardW * scale, cardH * scale, 10.0f * scale,
-                            bg, (active ? 1.3f : 1.0f) * scale, border
+                            cardW * scale, cardH * scale, 12.0f * scale,
+                            bg, (active ? 1.2f : 1.0f) * scale, border
                     );
 
-                    // Левый индикатор
                     int dotCol = active
                             ? ColorUtil.withAlpha(accent, alpha)
-                            : ColorUtil.argb((int) (150 * alpha), 75, 85, 99);
+                            : ColorUtil.argb((int) (145 * alpha), 107, 114, 128);
                     batch.drawRoundedRect(
-                            scaleX(cardX + 12.0f, cx, scale),
+                            scaleX(cardX + 13.0f, cx, scale),
                             scaleY(curY + (cardH - 7.0f) * 0.5f, cy, scale),
                             7.0f * scale, 7.0f * scale, 3.5f * scale, dotCol
                     );
 
-                    // Никнейм
-                    float nameFont = 13.5f;
+                    float nameFont = 13.0f;
                     float nameY = curY + (cardH - FontRenderer.getHeight(nameFont)) * 0.5f;
                     FontRenderer.drawText(
                             batch, acc,
-                            scaleX(cardX + 27.0f, cx, scale), scaleY(nameY, cy, scale),
+                            scaleX(cardX + 28.0f, cx, scale), scaleY(nameY, cy, scale),
                             nameFont * scale,
                             ColorUtil.withAlpha(active || overCard ? 0xFFFFFFFF : 0xFFE5E7EB, alpha)
                     );
 
-                    // Бейдж статуса слева от кнопки удаления
                     if (active) {
-                        String badge = "Active";
-                        float badgeFont = 11.0f;
+                        String badge = LocalizationManager.tr("accounts.active_badge");
+                        float badgeFont = 10.8f;
                         float badgeW = FontRenderer.getWidth(badge, badgeFont);
                         float badgeY = curY + (cardH - FontRenderer.getHeight(badgeFont)) * 0.5f;
                         float badgeX = delX - 12.0f - badgeW;
@@ -627,57 +640,63 @@ public class AltManagerScreen extends NebulaScreen {
                                 badgeFont * scale, ColorUtil.withAlpha(accent, alpha)
                         );
                     } else if (hVal > 0.05f) {
-                        String playHint = "Play";
-                        float playFont = 11.0f;
-                        float playW = FontRenderer.getWidth(playHint, playFont);
-                        float playY = curY + (cardH - FontRenderer.getHeight(playFont)) * 0.5f;
+                        String playHint = LocalizationManager.tr("accounts.play_hint");
+                        float hintFont = 10.8f;
+                        float hintW = FontRenderer.getWidth(playHint, hintFont);
+                        float hintY = curY + (cardH - FontRenderer.getHeight(hintFont)) * 0.5f;
                         FontRenderer.drawText(
                                 batch, playHint,
-                                scaleX(delX - 12.0f - playW, cx, scale), scaleY(playY, cy, scale),
-                                playFont * scale,
-                                ColorUtil.argb((int) (185.0f * hVal * alpha), 209, 213, 219)
+                                scaleX(delX - 12.0f - hintW, cx, scale), scaleY(hintY, cy, scale),
+                                hintFont * scale, ColorUtil.withAlpha(0xFF9CA3AF, hVal * alpha)
                         );
                     }
 
-                    // Кнопка удаления (иконка CLOSE из icons.json)
-                    if (dVal > 0.02f) {
-                        batch.drawRoundedRect(
-                                scaleX(delX, cx, scale), scaleY(delY, cy, scale),
-                                delSize * scale, delSize * scale, 6.0f * scale,
-                                ColorUtil.argb((int) (45.0f * dVal * alpha), 239, 68, 68)
-                        );
-                    }
-                    int delIconCol = ColorUtil.lerp(
+                    int delBg = ColorUtil.lerp(
+                            ColorUtil.argb((int) (18 * alpha), 255, 255, 255),
+                            ColorUtil.argb((int) (68 * alpha), 239, 68, 68),
+                            dVal
+                    );
+                    batch.drawRoundedRect(
+                            scaleX(delX, cx, scale), scaleY(delY, cy, scale),
+                            delSize * scale, delSize * scale, (delSize * 0.5f) * scale, delBg
+                    );
+                    int delColor = ColorUtil.lerp(
                             ColorUtil.argb((int) (150 * alpha), 156, 163, 175),
-                            ColorUtil.withAlpha(0xFFEF4444, alpha),
+                            ColorUtil.argb((int) (255 * alpha), 248, 113, 113),
                             dVal
                     );
                     IconAtlas.drawIcon(
-                            batch, IconAtlas.Icon.CLOSE,
+                            batch, IconAtlas.Icon.DELETE,
                             scaleX(delX + delSize * 0.5f, cx, scale),
                             scaleY(delY + delSize * 0.5f, cy, scale),
-                            12.0f * scale, 0.0f, delIconCol
+                            13.0f * scale, 0.0f, delColor
                     );
                 }
-
                 curY += cardH + cardGap;
             }
         }
 
         batch.endScissor();
+    }
 
-        if (maxScroll > 0.0f) {
-            float barH = Math.max(22.0f, viewportInnerH * (viewportInnerH / totalH));
-            float barY = L.listY + innerPad + (-scrollOffset / maxScroll) * (viewportInnerH - barH);
-            batch.drawRoundedRect(
-                    scaleX(L.listX + L.listW - 4.5f, cx, scale),
-                    scaleY(barY, cy, scale),
-                    2.5f * scale,
-                    barH * scale,
-                    1.25f * scale,
-                    ColorUtil.withAlpha(accent, 0.55f * alpha)
-            );
+    private static String formatAccountCount(int count) {
+        int mod100 = count % 100;
+        int mod10 = count % 10;
+        if (LocalizationManager.isRussian()) {
+            if (mod100 >= 11 && mod100 <= 14) {
+                return LocalizationManager.tr("accounts.count_many", count);
+            }
+            if (mod10 == 1) {
+                return LocalizationManager.tr("accounts.count_one", count);
+            }
+            if (mod10 >= 2 && mod10 <= 4) {
+                return LocalizationManager.tr("accounts.count_few", count);
+            }
+            return LocalizationManager.tr("accounts.count_many", count);
         }
+        return count == 1
+                ? LocalizationManager.tr("accounts.count_one", count)
+                : LocalizationManager.tr("accounts.count_few", count);
     }
 
     // ==================== ВВОД МЫШИ И КЛАВИАТУРЫ ====================
@@ -694,6 +713,7 @@ public class AltManagerScreen extends NebulaScreen {
         }
 
         if (isInside(mouseX, mouseY, L.backX, L.backY, L.backW, L.backH)) {
+            playButtonSound();
             startClosing();
             return true;
         }
@@ -710,7 +730,7 @@ public class AltManagerScreen extends NebulaScreen {
             }
             lastClickTimeMs = now;
 
-            if (clickStreak >= 2) {
+            if (clickStreak >= 2 && !inputText.isEmpty()) {
                 selectionAnchor = 0;
                 cursorIndex = inputText.length();
                 draggingTextSelection = false;
@@ -724,20 +744,23 @@ public class AltManagerScreen extends NebulaScreen {
         }
 
         inputFocused = false;
+        draggingTextSelection = false;
 
         if (isInside(mouseX, mouseY, L.randomX, L.inputY, L.randomW, L.inputH)) {
+            playButtonSound();
             String generated = AltManager.generateRandomPvpName();
             inputText.setLength(0);
             inputText.append(generated);
-            cursorIndex = inputText.length();
-            selectionAnchor = 0;
+            cursorIndex = generated.length();
+            selectionAnchor = generated.length();
             inputFocused = true;
             caretTimer = 0.0f;
-            setStatus("Generated: " + generated, false);
+            setStatus(LocalizationManager.tr("accounts.status.generated", generated), false);
             return true;
         }
 
         if (isInside(mouseX, mouseY, L.loginX, L.inputY, L.loginW, L.inputH)) {
+            playButtonSound();
             submitLogin();
             return true;
         }
@@ -747,7 +770,7 @@ public class AltManagerScreen extends NebulaScreen {
             float innerPad = 8.0f;
             float cardX = L.listX + innerPad;
             float cardW = L.listW - innerPad * 2.0f;
-            float cardH = 42.0f;
+            float cardH = 40.0f;
             float cardGap = 6.0f;
             float curY = L.listY + innerPad + scrollOffset;
 
@@ -757,13 +780,12 @@ public class AltManagerScreen extends NebulaScreen {
                     float delX = cardX + cardW - 10.0f - delSize;
                     float delY = curY + (cardH - delSize) * 0.5f;
 
+                    playButtonSound();
                     if (isInside(mouseX, mouseY, delX, delY, delSize, delSize)) {
                         AltManager.removeAccount(acc);
-                        setStatus("Removed " + acc, false);
-                    } else {
-                        if (AltManager.loginOffline(acc)) {
-                            setStatus("Switched to " + acc, false);
-                        }
+                        setStatus(LocalizationManager.tr("accounts.status.removed", acc), false);
+                    } else if (AltManager.loginOffline(acc)) {
+                        setStatus(LocalizationManager.tr("accounts.status.switched", acc), false);
                     }
                     return true;
                 }
@@ -809,6 +831,7 @@ public class AltManagerScreen extends NebulaScreen {
         boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
 
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            playButtonSound();
             submitLogin();
             return true;
         }
@@ -907,7 +930,7 @@ public class AltManagerScreen extends NebulaScreen {
         if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0) return false;
 
         if (!isAllowedUsernameChar(chr)) {
-            setStatus("Allowed characters: A-Z, 0-9, _", true);
+            setStatus(LocalizationManager.tr("accounts.status.allowed_chars"), true);
             return true;
         }
 
@@ -915,21 +938,27 @@ public class AltManagerScreen extends NebulaScreen {
         return true;
     }
 
+    private void playButtonSound() {
+        if (client != null && client.getSoundManager() != null) {
+            ClickableWidget.playClickSound(client.getSoundManager());
+        }
+    }
+
     private void submitLogin() {
         String candidate = inputText.toString().trim();
         if (!AltManager.isValidUsername(candidate)) {
-            setStatus("Username must be 3-16 chars [a-zA-Z0-9_]", true);
+            setStatus(LocalizationManager.tr("accounts.status.invalid"), true);
             inputFocused = true;
             return;
         }
 
         if (AltManager.loginOffline(candidate)) {
-            setStatus("Logged in as " + candidate, false);
+            setStatus(LocalizationManager.tr("accounts.status.logged_in", candidate), false);
             inputText.setLength(0);
             cursorIndex = 0;
             selectionAnchor = 0;
         } else {
-            setStatus("Failed to apply offline session", true);
+            setStatus(LocalizationManager.tr("accounts.status.failed"), true);
         }
     }
 
@@ -983,7 +1012,7 @@ public class AltManagerScreen extends NebulaScreen {
             }
         }
         if (filtered.isEmpty()) {
-            setStatus("Allowed characters: A-Z, 0-9, _", true);
+            setStatus(LocalizationManager.tr("accounts.status.allowed_chars"), true);
             return;
         }
 
@@ -993,7 +1022,7 @@ public class AltManagerScreen extends NebulaScreen {
 
         int remaining = MAX_USERNAME_LEN - inputText.length();
         if (remaining <= 0) {
-            setStatus("Max length is 16 characters", true);
+            setStatus(LocalizationManager.tr("accounts.status.invalid"), true);
             return;
         }
 
@@ -1012,9 +1041,9 @@ public class AltManagerScreen extends NebulaScreen {
     }
 
     private int findCharIndexAtMouse(Layout L, float mouseX) {
-        float textSize = 13.0f;
-        float clipX = L.fieldX + 11.0f;
-        float clipW = Math.max(20.0f, L.fieldW - 22.0f);
+        float textSize = 12.5f;
+        float clipX = L.fieldX + 14.0f;
+        float clipW = Math.max(20.0f, L.fieldW - 28.0f);
         String raw = inputText.toString();
         float cursorOffsetPx = FontRenderer.getWidth(raw.substring(0, Math.min(cursorIndex, raw.length())), textSize);
         float scrollTextX = Math.max(0.0f, cursorOffsetPx - (clipW - 6.0f));
@@ -1064,26 +1093,26 @@ public class AltManagerScreen extends NebulaScreen {
         float contentW = winW - PAD_X * 2.0f;
 
         float headerY = winY + PAD_TOP;
-        float backW = 72.0f;
+        float backW = 76.0f;
         float backH = 28.0f;
         float backX = contentX + contentW - backW;
         float backY = headerY;
 
         float statusY = headerY + 38.0f;
-        float statusH = 36.0f;
+        float statusH = 34.0f;
 
-        float inputY = statusY + statusH + 12.0f;
-        float inputH = 36.0f;
-        float loginW = 76.0f;
-        float randomW = 72.0f;
-        float btnGap = 8.0f;
+        float inputY = statusY + statusH + 10.0f;
+        float inputH = 34.0f;
+        float loginW = 78.0f;
+        float randomW = 86.0f;
+        float btnGap = 7.0f;
 
         float loginX = contentX + contentW - loginW;
         float randomX = loginX - btnGap - randomW;
         float fieldX = contentX;
         float fieldW = Math.max(90.0f, randomX - btnGap - fieldX);
 
-        float listY = inputY + inputH + 24.0f;
+        float listY = inputY + inputH + 22.0f;
         float listH = Math.max(80.0f, (winY + winH - PAD_BOTTOM) - listY);
 
         return new Layout(
@@ -1100,15 +1129,15 @@ public class AltManagerScreen extends NebulaScreen {
         );
     }
 
-    private boolean isInside(float px, float py, float x, float y, float w, float h) {
+    private static boolean isInside(float px, float py, float x, float y, float w, float h) {
         return px >= x && px <= x + w && py >= y && py <= y + h;
     }
 
-    private float scaleX(float x, float cx, float scale) {
+    private static float scaleX(float x, float cx, float scale) {
         return cx + (x - cx) * scale;
     }
 
-    private float scaleY(float y, float cy, float scale) {
+    private static float scaleY(float y, float cy, float scale) {
         return cy + (y - cy) * scale;
     }
 }

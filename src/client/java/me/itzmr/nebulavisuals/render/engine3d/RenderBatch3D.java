@@ -637,6 +637,33 @@ public final class RenderBatch3D implements AutoCloseable {
         putTriangle(v100, v111, v101);
     }
 
+    public void drawTriangle(double x1, double y1, double z1,
+                             double x2, double y2, double z2,
+                             double x3, double y3, double z3,
+                             int c1, int c2, int c3, BlendMode blendMode) {
+        if (!isDrawing) return;
+        prepareState(GL11.GL_TRIANGLES, blendMode, 1.0f, 3, 3);
+        int v0 = putRelativeVertex(Camera3D.relX(x1), Camera3D.relY(y1), Camera3D.relZ(z1), c1);
+        int v1 = putRelativeVertex(Camera3D.relX(x2), Camera3D.relY(y2), Camera3D.relZ(z2), c2);
+        int v2 = putRelativeVertex(Camera3D.relX(x3), Camera3D.relY(y3), Camera3D.relZ(z3), c3);
+        putTriangle(v0, v1, v2);
+    }
+
+    public void drawQuad(double x1, double y1, double z1,
+                         double x2, double y2, double z2,
+                         double x3, double y3, double z3,
+                         double x4, double y4, double z4,
+                         int c1, int c2, int c3, int c4, BlendMode blendMode) {
+        if (!isDrawing) return;
+        prepareState(GL11.GL_TRIANGLES, blendMode, 1.0f, 4, 6);
+        int v0 = putRelativeVertex(Camera3D.relX(x1), Camera3D.relY(y1), Camera3D.relZ(z1), c1);
+        int v1 = putRelativeVertex(Camera3D.relX(x2), Camera3D.relY(y2), Camera3D.relZ(z2), c2);
+        int v2 = putRelativeVertex(Camera3D.relX(x3), Camera3D.relY(y3), Camera3D.relZ(z3), c3);
+        int v3 = putRelativeVertex(Camera3D.relX(x4), Camera3D.relY(y4), Camera3D.relZ(z4), c4);
+        putTriangle(v0, v1, v2);
+        putTriangle(v0, v2, v3);
+    }
+
     // ==================== КОЛЬЦА И ДИСКИ (JumpCircles, TargetESP) ====================
 
     public void drawCircleOutline(double cx, double cy, double cz,

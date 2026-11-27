@@ -120,6 +120,10 @@ public final class TargetEspRenderer {
             case "Spirals" -> renderSpiralsMode(batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
             case "Halo" -> renderHaloMode(batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
             case "Frame" -> renderFrameMode(batch3D, scaleAnim, size, accent, accentBright);
+            case "Satellites" -> renderSatellitesMode(spheres, batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
+            case "Gyroscope" -> renderGyroscopeMode(batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
+            case "Shockwave" -> renderShockwaveMode(batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
+            case "Phantom Box" -> renderPhantomBoxMode(spheres, batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
             default -> renderOrbsMode(spheres, scaleAnim, size, accent, accentBright, accentSecondary);
         }
     }
@@ -348,5 +352,203 @@ public final class TargetEspRenderer {
         batch3D.drawLine(x, y, z, x + dx, y, z, argb, argb, lineWidth, BlendMode.ADDITIVE);
         batch3D.drawLine(x, y, z, x, y + dy, z, argb, argb, lineWidth, BlendMode.ADDITIVE);
         batch3D.drawLine(x, y, z, x, y, z + dz, argb, argb, lineWidth, BlendMode.ADDITIVE);
+    }
+
+    private static void renderGyroscopeMode(RenderBatch3D batch3D, float scaleAnim, float size,
+                                            int accent, int accentBright, int accentSecondary) {
+        double centerY = cachedY + cachedHeight * 0.54;
+        float baseR = Math.max(0.48f, cachedWidth * 0.92f) * size * scaleAnim;
+        int ringCount = 3;
+        int segments = 56;
+
+        for (int r = 0; r < ringCount; r++) {
+            float radius = baseR * (0.94f + r * 0.08f);
+            float rotX = animTime * (r == 0 ? 1.55f : (r == 1 ? -1.15f : 0.85f)) + r * 1.05f;
+            float rotY = animTime * (r == 1 ? 1.75f : -1.25f) + r * 2.1f;
+            float rotZ = animTime * (r == 2 ? 1.45f : 0.65f) + r * 0.7f;
+
+            float cx = (float) Math.cos(rotX), sx = (float) Math.sin(rotX);
+            float cy = (float) Math.cos(rotY), sy = (float) Math.sin(rotY);
+            float cz = (float) Math.cos(rotZ), sz = (float) Math.sin(rotZ);
+
+            int ringTint = (r == 0) ? accentBright : (r == 1 ? accent : accentSecondary);
+            float spinPhase = animTime * 3.0f + r * 2.1f;
+
+            double prevX = 0, prevY = 0, prevZ = 0;
+            int prevGlow = 0, prevCore = 0;
+
+            for (int i = 0; i <= segments; i++) {
+                float theta = (i / (float) segments) * TWO_PI;
+                float px = (float) Math.cos(theta) * radius;
+                float py = 0.0f;
+                float pz = (float) Math.sin(theta) * radius;
+
+                // Rotate X
+                float y1 = py * cx - pz * sx;
+                float z1 = py * sx + pz * cx;
+                // Rotate Y
+                float x2 = px * cy + z1 * sy;
+                float z2 = -px * sy + z1 * cy;
+                // Rotate Z
+                float x3 = x2 * cz - y1 * sz;
+                float y3 = x2 * sz + y1 * cz;
+
+                double wx = cachedX + x3;
+                double wy = centerY + y3;
+                double wz = cachedZ + z2;
+
+                float wave = 0.35f + 0.65f * (0.5f + 0.5f * (float) Math.sin(theta * 2.0f - spinPhase));
+                int glowCol = ColorUtil.withAlpha(ringTint, fadeAlpha * wave * 0.42f);
+                int coreCol = ColorUtil.withAlpha(ColorUtil.lerp(ringTint, 0xFFFFFFFF, wave * 0.55f), fadeAlpha * wave * 0.96f);
+
+                if (i > 0) {
+                    batch3D.drawLine(prevX, prevY, prevZ, wx, wy, wz, prevGlow, glowCol, 4.4f, BlendMode.ADDITIVE);
+                    batch3D.drawLine(prevX, prevY, prevZ, wx, wy, wz, prevCore, coreCol, 1.9f, BlendMode.ADDITIVE);
+                }
+                prevX = wx;
+                prevY = wy;
+                prevZ = wz;
+                prevGlow = glowCol;
+                prevCore = coreCol;
+            }
+        }
+    }
+
+    private static void renderShockwaveMode(RenderBatch3D batch3D, float scaleAnim, float size,
+                                            int accent, int accentBright, int accentSecondary) {
+        int waveCount = 3;
+        float baseRadius = Math.max(0.42f, cachedWidth * 0.78f) * size * scaleAnim;
+        float cycleSpeed = 0.58f;
+
+        for (int i = 0; i < waveCount; i++) {
+            float raw = (animTime * cycleSpeed + i / (float) waveCount) % 1.0f;
+            float ease = 1.0f - (float) Math.pow(1.0f - raw, 1.8);
+            float fade = (raw < 0.14f)
+                    ? (raw / 0.14f)
+                    : (float) Math.pow(1.0f - (raw - 0.14f) / 0.86f, 1.45);
+            fade = Math.clamp(fade, 0.0f, 1.0f);
+
+            double waveY = cachedY + 0.08 + raw * (cachedHeight * 0.94);
+            float radius = baseRadius * (0.72f + ease * 0.68f);
+            int ringColor = ColorUtil.lerp(accent, i % 2 == 0 ? accentBright : accentSecondary, ease * 0.55f);
+
+            batch3D.drawVerticalGlowRing(
+                    cachedX, waveY, cachedZ,
+                    radius,
+                    -0.18f * size * scaleAnim,
+                    ColorUtil.withAlpha(ringColor, fadeAlpha * fade * 0.48f),
+                    ColorUtil.withAlpha(ringColor, 0.0f),
+                    56,
+                    BlendMode.ADDITIVE
+            );
+            batch3D.drawHaloRing(
+                    cachedX, waveY, cachedZ,
+                    radius,
+                    0.12f * size * scaleAnim,
+                    ColorUtil.withAlpha(ringColor, fadeAlpha * fade * 0.45f),
+                    ColorUtil.withAlpha(ringColor, 0.0f),
+                    56,
+                    BlendMode.ADDITIVE
+            );
+            batch3D.drawCircleOutline(
+                    cachedX, waveY, cachedZ,
+                    radius,
+                    ColorUtil.withAlpha(ColorUtil.lerp(ringColor, 0xFFFFFFFF, 0.45f), fadeAlpha * fade * 0.95f),
+                    56,
+                    2.2f * (0.65f + 0.35f * fade),
+                    BlendMode.ADDITIVE
+            );
+        }
+    }
+
+    private static void renderPhantomBoxMode(SphereBatch3D spheres, RenderBatch3D batch3D,
+                                             float scaleAnim, float size,
+                                             int accent, int accentBright, int accentSecondary) {
+        float breath = 0.045f * (float) Math.sin(animTime * 3.4f);
+        float pulseScale = 1.0f + breath - hurtAnim * 0.20f;
+        double hurtY = hurtAnim * 0.10 * cachedHeight;
+
+        double halfW = Math.max(0.35f, cachedWidth * 0.68f) * size * scaleAnim * pulseScale;
+        double minX = cachedX - halfW;
+        double maxX = cachedX + halfW;
+        double minZ = cachedZ - halfW;
+        double maxZ = cachedZ + halfW;
+        double minY = cachedY + hurtY * 0.6;
+        double maxY = cachedY + cachedHeight * (0.86 + 0.14 * scaleAnim) + (breath - hurtAnim * 0.14) * cachedHeight;
+
+        double armXZ = halfW * (0.34 + hurtAnim * 0.08);
+        double armY = Math.min(0.32, (maxY - minY) * (0.21 + hurtAnim * 0.05));
+
+        int mainCol = ColorUtil.lerp(accent, accentBright, 0.30f + 0.70f * hurtAnim);
+        int glowCol = ColorUtil.withAlpha(accentSecondary, fadeAlpha * (0.34f + 0.25f * hurtAnim));
+        int coreCol = ColorUtil.withAlpha(mainCol, fadeAlpha * 0.96f);
+        float glowW = 4.8f + hurtAnim * 1.4f;
+        float coreW = 2.0f + hurtAnim * 0.9f;
+
+        double[][] corners = {
+                {minX, minY, minZ, +1, +1, +1},
+                {maxX, minY, minZ, -1, +1, +1},
+                {minX, minY, maxZ, +1, +1, -1},
+                {maxX, minY, maxZ, -1, +1, -1},
+                {minX, maxY, minZ, +1, -1, +1},
+                {maxX, maxY, minZ, -1, -1, +1},
+                {minX, maxY, maxZ, +1, -1, -1},
+                {maxX, maxY, maxZ, -1, -1, -1}
+        };
+
+        for (double[] c : corners) {
+            double x = c[0], y = c[1], z = c[2];
+            double dx = c[3] * armXZ, dy = c[4] * armY, dz = c[5] * armXZ;
+            drawCornerBracket(batch3D, x, y, z, dx, dy, dz, glowCol, glowW);
+            drawCornerBracket(batch3D, x, y, z, dx, dy, dz, coreCol, coreW);
+            spheres.drawSphere(x, y, z, (0.022f + 0.012f * hurtAnim) * size * scaleAnim,
+                    ColorUtil.withAlpha(accentBright, fadeAlpha * 0.85f), 1.0f, BlendMode.ADDITIVE);
+        }
+    }
+
+    private static void renderSatellitesMode(SphereBatch3D spheres, RenderBatch3D batch3D,
+                                             float scaleAnim, float size,
+                                             int accent, int accentBright, int accentSecondary) {
+        int count = 4;
+        float orbitR = Math.max(0.50f, cachedWidth * 0.95f) * size * scaleAnim;
+        double centerY = cachedY + cachedHeight * 0.54;
+        float speedBase = animTime * 2.65f;
+
+        for (int s = 0; s < count; s++) {
+            float yawOffset = s * (PI * 0.5f) + animTime * 0.45f;
+            float tilt = (s % 2 == 0 ? 0.52f : -0.52f) + (s >= 2 ? 0.24f : -0.18f);
+            float cosTilt = (float) Math.cos(tilt);
+            float sinTilt = (float) Math.sin(tilt);
+            float cosYaw = (float) Math.cos(yawOffset);
+            float sinYaw = (float) Math.sin(yawOffset);
+            float dir = (s % 2 == 0) ? 1.0f : -1.0f;
+
+            for (int i = 0; i < SPIRAL_POINTS; i++) {
+                float u = i / (float) (SPIRAL_POINTS - 1);
+                float theta = (speedBase * dir + s * 1.3f) - (1.0f - u) * 2.5f * dir;
+                float lx = (float) Math.cos(theta) * orbitR;
+                float lz = (float) Math.sin(theta) * orbitR;
+                // Наклон по локальному X, затем поворот вокруг Y
+                float ty = lz * sinTilt;
+                float tz = lz * cosTilt;
+                double wx = cachedX + (lx * cosYaw - tz * sinYaw);
+                double wz = cachedZ + (lx * sinYaw + tz * cosYaw);
+                double wy = centerY + ty;
+
+                SPIRAL_XS[i] = wx;
+                SPIRAL_YS[i] = wy;
+                SPIRAL_ZS[i] = wz;
+                int col = ColorUtil.lerp(accentSecondary, u > 0.78f ? accentBright : accent, u);
+                SPIRAL_COLORS[i] = ColorUtil.withAlpha(col, fadeAlpha * (u * u) * 0.88f);
+                SPIRAL_WIDTHS[i] = (0.006f + 0.036f * u) * size * scaleAnim;
+            }
+
+            batch3D.drawTrail(SPIRAL_XS, SPIRAL_YS, SPIRAL_ZS, SPIRAL_COLORS, SPIRAL_WIDTHS, SPIRAL_POINTS, BlendMode.ADDITIVE);
+
+            double hx = SPIRAL_XS[SPIRAL_POINTS - 1];
+            double hy = SPIRAL_YS[SPIRAL_POINTS - 1];
+            double hz = SPIRAL_ZS[SPIRAL_POINTS - 1];
+            spheres.drawSphere(hx, hy, hz, 0.056f * size * scaleAnim, ColorUtil.withAlpha(accentBright, fadeAlpha * 0.96f), 1.0f, BlendMode.ADDITIVE);
+        }
     }
 }

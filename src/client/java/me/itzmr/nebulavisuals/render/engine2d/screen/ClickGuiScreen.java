@@ -5,6 +5,7 @@ import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.ConfigManager;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
 import me.itzmr.nebulavisuals.module.*;
+import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
 import me.itzmr.nebulavisuals.render.engine2d.animation.Animation;
 import me.itzmr.nebulavisuals.render.engine2d.animation.AnimationEngine;
@@ -26,6 +27,7 @@ import org.lwjgl.opengl.GL11;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -90,6 +92,7 @@ public class ClickGuiScreen extends NebulaScreen {
     private static final int TEXT_MUTED = 0xFF9CA3AF;
 
     private static final String PROJECT_URL = "http://site.nebulapvp.space";
+    private static final String SOURCE_CODE_URL = "https://github.com/ItzMrazotyaLin/nebulavisuals";
 
     // Единая плавная анимация открытия/закрытия (0.24с, масштаб 0.95 -> 1.0, fade 0 -> 1)
     private final Animation openAnim = new Animation(0.24f, 0.0f, 1.0f, Easing.EASE_OUT_CUBIC);
@@ -101,9 +104,23 @@ public class ClickGuiScreen extends NebulaScreen {
     private final Map<UiTab, Float> tabHover = new EnumMap<>(UiTab.class);
     private final Map<UiTab, Float> tabActive = new EnumMap<>(UiTab.class);
     private float linkHoverAnim = 0.0f;
+    private float sourceLinkHoverAnim = 0.0f;
     private float linkFeedbackTimer = 0.0f;
+    private String lastOpenedUrl = PROJECT_URL;
     private long handCursorHandle = 0L;
     private boolean handCursorApplied = false;
+
+    // Выпадающие списки ModeSetting и языка во вкладке Settings
+    private ModeSetting openModeDropdown = null;
+    private ModeSetting lastModeDropdown = null;
+    private float modeDropdownAnim = 0.0f;
+    private boolean settingsLangDropdownOpen = false;
+    private float settingsLangDropdownAnim = 0.0f;
+    private final Map<ModeSetting, Float> modeChevronAnims = new IdentityHashMap<>();
+    private final Map<String, Float> dropdownRowHovers = new java.util.HashMap<>();
+    private KawaseBlur frameBlur = null;
+    private int frameBlurredTex = 0;
+    private float frameBlurFade = 0.0f;
 
     // Состояние скролла, слайдеров и HSB-пикера
     private float scrollOffset = 0.0f;
@@ -190,6 +207,7 @@ public class ClickGuiScreen extends NebulaScreen {
         pendingConfirmAction = null;
         pendingConfirmTarget = null;
         confirmModalAnim = 0.0f;
+        closeAllDropdownsImmediate();
         updateLinkCursor(false);
         super.removed();
     }
@@ -198,8 +216,22 @@ public class ClickGuiScreen extends NebulaScreen {
         if (closing) return;
         closing = true;
         stopListeningKeybind();
+        closeAllDropdownsImmediate();
         updateLinkCursor(false);
         openAnim.reset(openAnim.getValue(), 0.0f);
+    }
+
+    private void closeAllDropdownsImmediate() {
+        openModeDropdown = null;
+        lastModeDropdown = null;
+        modeDropdownAnim = 0.0f;
+        settingsLangDropdownOpen = false;
+        settingsLangDropdownAnim = 0.0f;
+    }
+
+    private void closeDropdown() {
+        openModeDropdown = null;
+        settingsLangDropdownOpen = false;
     }
 
     /**
@@ -327,6 +359,20 @@ public class ClickGuiScreen extends NebulaScreen {
         openAnim.update(dt);
         accentPickerAnim = AnimationEngine.expLerp(accentPickerAnim, accentPickerExpanded ? 1.0f : 0.0f, 14.0f, dt);
         confirmModalAnim = AnimationEngine.expLerp(confirmModalAnim, pendingConfirmAction != null ? 1.0f : 0.0f, 18.0f, dt);
+        modeDropdownAnim = AnimationEngine.expLerp(modeDropdownAnim, openModeDropdown != null ? 1.0f : 0.0f, 18.0f, dt);
+        if (openModeDropdown == null && modeDropdownAnim <= 0.01f) {
+            lastModeDropdown = null;
+        }
+        settingsLangDropdownAnim = AnimationEngine.expLerp(settingsLangDropdownAnim, settingsLangDropdownOpen ? 1.0f : 0.0f, 18.0f, dt);
+        for (VisualModule m : ModuleManager.getModules()) {
+            for (Setting<?> s : m.getSettings()) {
+                if (s instanceof ModeSetting ms) {
+                    float cur = modeChevronAnims.getOrDefault(ms, 0.0f);
+                    float next = AnimationEngine.expLerp(cur, ms == openModeDropdown ? 1.0f : 0.0f, 18.0f, dt);
+                    modeChevronAnims.put(ms, next);
+                }
+            }
+        }
 
         if (linkFeedbackTimer > 0.0f) {
             linkFeedbackTimer = Math.max(0.0f, linkFeedbackTimer - dt);
@@ -411,15 +457,34 @@ public class ClickGuiScreen extends NebulaScreen {
         return new SidebarLayout(cardX, cardW, brandY, brandH, catBoxY, catBoxH, footBoxY, footBoxH, btnX, btnW, btnH, btnGap, boxPadY);
     }
 
-    private float computeAboutLinkY(float zoneY, float zoneW, float zoneH) {
+    private record AboutLinksLayout(
+            float websiteX, float websiteY, float websiteW, float websiteH,
+            float sourceX, float sourceY, float sourceW, float sourceH,
+            float fontSize
+    ) {}
+
+    private AboutLinksLayout computeAboutLinksLayout(float zoneX, float zoneY, float zoneW, float zoneH) {
         boolean compact = zoneH < 340.0f || zoneW < 380.0f;
+        float textX = zoneX + (compact ? 20.0f : 28.0f);
         float topY = zoneY + (compact ? 22.0f : 34.0f);
         float infoY = topY + (compact ? 58.0f : 86.0f);
-        return infoY + (compact ? 62.0f : 86.0f);
+        float linkY = infoY + (compact ? 62.0f : 86.0f);
+        float linkSize = zoneW < 360.0f ? 12.5f : 14.0f;
+
+        float webW = FontRenderer.getWidth(LocalizationManager.tr("about.website"), linkSize);
+        float srcW = FontRenderer.getWidth(LocalizationManager.tr("about.source_code"), linkSize);
+        float linkH = Math.max(18.0f, FontRenderer.getHeight(linkSize));
+
+        float srcX = textX;
+        float srcY = linkY + linkH + 7.0f;
+        return new AboutLinksLayout(textX, linkY, webW, linkH, srcX, srcY, srcW, linkH, linkSize);
     }
 
     private void renderGlassWindow(RenderBatch2D batch, KawaseBlur blur, int blurredTex, float blurFade,
                                    float mouseX, float mouseY, float scale, float alpha) {
+        this.frameBlur = blur;
+        this.frameBlurredTex = blurredTex;
+        this.frameBlurFade = blurFade;
         float cx = canvasWidth * 0.5f;
         float cy = canvasHeight * 0.5f;
         float mx = cx + (mouseX - cx) / scale;
@@ -767,49 +832,58 @@ public class ClickGuiScreen extends NebulaScreen {
                 ColorUtil.withAlpha(TEXT_MUTED, alpha)
         );
 
-        // Кликабельная ссылка на сайт проекта с акцентным подчёркиванием
-        String linkText = LocalizationManager.tr("about.website");
-        float linkSize = subSize;
-        float linkY = computeAboutLinkY(zoneY, zoneW, zoneH);
-        float linkW = FontRenderer.getWidth(linkText, linkSize);
-        float linkH = Math.max(18.0f, FontRenderer.getHeight(linkSize));
-        boolean linkHovered = !closing && mx >= textX && mx <= textX + linkW && my >= linkY - 2.0f && my <= linkY + linkH + 4.0f;
-        updateLinkCursor(linkHovered);
+        // Кликабельные ссылки: Project Website и Source Code с акцентным подчёркиванием
+        AboutLinksLayout links = computeAboutLinksLayout(zoneX, zoneY, zoneW, zoneH);
+        String webText = LocalizationManager.tr("about.website");
+        String srcText = LocalizationManager.tr("about.source_code");
+        boolean webHovered = !closing && isInside(mx, my, links.websiteX, links.websiteY - 2.0f, links.websiteW, links.websiteH + 6.0f);
+        boolean srcHovered = !closing && isInside(mx, my, links.sourceX, links.sourceY - 2.0f, links.sourceW, links.sourceH + 6.0f);
+        updateLinkCursor(webHovered || srcHovered);
 
-        linkHoverAnim = AnimationEngine.expLerp(linkHoverAnim, linkHovered ? 1.0f : 0.0f, 14.0f, AnimationEngine.getDeltaTime());
+        float dt = AnimationEngine.getDeltaTime();
+        linkHoverAnim = AnimationEngine.expLerp(linkHoverAnim, webHovered ? 1.0f : 0.0f, 14.0f, dt);
+        sourceLinkHoverAnim = AnimationEngine.expLerp(sourceLinkHoverAnim, srcHovered ? 1.0f : 0.0f, 14.0f, dt);
         int accent = ClientSettings.getAccentColor();
         int accentHover = ClientSettings.getAccentHoverColor();
-        int linkColor = ColorUtil.lerp(
-                ColorUtil.withAlpha(accent, alpha),
-                ColorUtil.withAlpha(accentHover, alpha),
-                linkHoverAnim
-        );
 
-        float scaledLinkX = scaleX(textX, cx, scale);
-        float scaledLinkY = scaleY(linkY, cy, scale);
-        FontRenderer.drawText(batch, linkText, scaledLinkX, scaledLinkY, linkSize * scale, linkColor);
-
-        // Подчеркивание ссылки
-        float scaledLinkW = FontRenderer.getWidth(linkText, linkSize * scale);
-        batch.drawRect(
-                scaledLinkX,
-                scaledLinkY + 17.5f * scale,
-                scaledLinkW,
-                1.0f * scale,
-                linkColor
-        );
+        renderAboutLink(batch, webText, links.websiteX, links.websiteY, links.fontSize, linkHoverAnim, cx, cy, scale, alpha, accent, accentHover);
+        renderAboutLink(batch, srcText, links.sourceX, links.sourceY, links.fontSize, sourceLinkHoverAnim, cx, cy, scale, alpha, accent, accentHover);
 
         if (linkFeedbackTimer > 0.0f) {
             float fbAlpha = Math.min(1.0f, linkFeedbackTimer / 0.4f) * alpha;
+            boolean isSource = SOURCE_CODE_URL.equals(lastOpenedUrl);
+            float fbX = (isSource ? links.sourceX + links.sourceW : links.websiteX + links.websiteW) + 10.0f;
+            float fbY = isSource ? links.sourceY : links.websiteY;
             FontRenderer.drawText(
                     batch,
-                    PROJECT_URL + " " + LocalizationManager.tr("about.opened"),
-                    scaledLinkX + scaledLinkW + 12.0f * scale,
-                    scaledLinkY + 1.0f * scale,
-                    11.0f * scale,
+                    lastOpenedUrl + " " + LocalizationManager.tr("about.opened"),
+                    scaleX(fbX, cx, scale),
+                    scaleY(fbY + 1.0f, cy, scale),
+                    10.5f * scale,
                     ColorUtil.withAlpha(accentHover, 0.72f * fbAlpha)
             );
         }
+    }
+
+    private void renderAboutLink(RenderBatch2D batch, String text, float x, float y, float fontSize,
+                                 float hoverAnim, float cx, float cy, float scale, float alpha,
+                                 int accent, int accentHover) {
+        int linkColor = ColorUtil.lerp(
+                ColorUtil.withAlpha(accent, alpha),
+                ColorUtil.withAlpha(accentHover, alpha),
+                hoverAnim
+        );
+        float scaledX = scaleX(x, cx, scale);
+        float scaledY = scaleY(y, cy, scale);
+        FontRenderer.drawText(batch, text, scaledX, scaledY, fontSize * scale, linkColor);
+        float scaledW = FontRenderer.getWidth(text, fontSize * scale);
+        batch.drawRect(
+                scaledX,
+                scaledY + 17.5f * scale,
+                scaledW,
+                1.0f * scale,
+                linkColor
+        );
     }
 
     private record ConfigsGeometry(
@@ -1423,62 +1497,84 @@ public class ClickGuiScreen extends NebulaScreen {
             float langCardY, float langCardH
     ) {}
 
-    private record LangSegment(
-            LocalizationManager.LanguageMode mode,
-            String label,
-            float x, float y, float w, float h
+    private record DropdownEntry(String label, boolean isHeader) {}
+
+    private record TriggerBoxBounds(float x, float y, float w, float h) {}
+
+    private record DropdownOverlayBox(
+            float x, float y, float w, float h,
+            float itemH, float headerH, float padY,
+            boolean openUpward,
+            List<DropdownEntry> entries
     ) {}
 
-    private record LangTrackLayout(
-            float trackX, float trackY, float trackW, float trackH,
-            LangSegment[] segments
-    ) {}
+    private static final List<DropdownEntry> LANGUAGE_DROPDOWN_ENTRIES = List.of(
+            new DropdownEntry("English", false),
+            new DropdownEntry("Русский", false)
+    );
 
-    private LangTrackLayout computeLanguageTrackLayout(SettingsGeometry g) {
-        String title = LocalizationManager.tr("settings.language");
-        float titleRight = g.listX + 16.0f + FontRenderer.getWidth(title, 14.0f) + 12.0f;
-        float rightEdge = g.listX + g.listW - 14.0f;
-        float trackPad = 3.0f;
-        float gap = 3.0f;
-        float segH = 22.0f;
-        float trackH = segH + trackPad * 2.0f;
-        float trackY = g.langCardY + (g.langCardH - trackH) * 0.5f;
-        float segY = trackY + trackPad;
-
-        LocalizationManager.LanguageMode[] modes = {
-                LocalizationManager.LanguageMode.RU,
-                LocalizationManager.LanguageMode.EN
-        };
-        String[] labels = {
-                "Русский",
-                "English"
-        };
-        float[] widths = new float[2];
-        float rawSegsW = 0.0f;
-        for (int i = 0; i < 2; i++) {
-            widths[i] = Math.max(58.0f, FontRenderer.getWidth(labels[i], 11.5f) + 20.0f);
-            rawSegsW += widths[i];
+    private List<DropdownEntry> buildModeDropdownEntries(ModeSetting ms) {
+        AtmosphereModule atm = ModuleManager.getAtmosphereModule();
+        if (atm != null && ms == atm.sky) {
+            List<DropdownEntry> entries = new ArrayList<>();
+            entries.add(new DropdownEntry("Standard", true));
+            for (String s : AtmosphereModule.NORMAL_SKIES) {
+                entries.add(new DropdownEntry(s, false));
+            }
+            entries.add(new DropdownEntry("Cosmic", true));
+            for (String s : AtmosphereModule.COSMIC_SKIES) {
+                entries.add(new DropdownEntry(s, false));
+            }
+            return entries;
         }
-        float availTrackW = Math.max(100.0f, rightEdge - titleRight);
-        float maxSegsW = Math.max(88.0f, availTrackW - trackPad * 2.0f - gap);
-        if (rawSegsW > maxSegsW) {
-            float shrink = maxSegsW / rawSegsW;
-            rawSegsW = 0.0f;
-            for (int i = 0; i < 2; i++) {
-                widths[i] *= shrink;
-                rawSegsW += widths[i];
+        List<DropdownEntry> entries = new ArrayList<>(ms.getModes().size());
+        for (String mode : ms.getModes()) {
+            entries.add(new DropdownEntry(mode, false));
+        }
+        return entries;
+    }
+
+    private TriggerBoxBounds computeLangDropdownTriggerBounds(SettingsGeometry g) {
+        String currentLabel = LocalizationManager.isRussian() ? "Русский" : "English";
+        float btnW = Math.max(108.0f, FontRenderer.getWidth(currentLabel, 11.2f) + 32.0f);
+        float btnH = 24.0f;
+        float btnX = g.listX + g.listW - 14.0f - btnW;
+        float btnY = g.langCardY + (g.langCardH - btnH) * 0.5f;
+        return new TriggerBoxBounds(btnX, btnY, btnW, btnH);
+    }
+
+    private DropdownOverlayBox computeDropdownOverlayBox(TriggerBoxBounds trigger,
+                                                         float minClipX, float maxClipX,
+                                                         float minClipY, float maxClipY,
+                                                         List<DropdownEntry> entries) {
+        float itemH = 23.0f;
+        float headerH = 18.0f;
+        float padY = 5.0f;
+
+        float maxTextW = 0.0f;
+        float contentH = padY * 2.0f;
+        for (DropdownEntry entry : entries) {
+            if (entry.isHeader) {
+                contentH += headerH;
+                maxTextW = Math.max(maxTextW, FontRenderer.getWidth(entry.label, 9.8f) + 12.0f);
+            } else {
+                contentH += itemH;
+                maxTextW = Math.max(maxTextW, FontRenderer.getWidth(entry.label, 11.0f));
             }
         }
-        float trackW = rawSegsW + trackPad * 2.0f + gap;
-        float trackX = rightEdge - trackW;
 
-        LangSegment[] segments = new LangSegment[2];
-        float curX = trackX + trackPad;
-        for (int i = 0; i < 2; i++) {
-            segments[i] = new LangSegment(modes[i], labels[i], curX, segY, widths[i], segH);
-            curX += widths[i] + gap;
-        }
-        return new LangTrackLayout(trackX, trackY, trackW, trackH, segments);
+        float dropW = Math.max(trigger.w, maxTextW + 30.0f);
+        float maxAvailW = Math.max(80.0f, maxClipX - minClipX - 8.0f);
+        dropW = Math.min(dropW, maxAvailW);
+        float dropX = Math.max(minClipX + 4.0f, trigger.x + trigger.w - dropW);
+
+        float spaceBelow = maxClipY - (trigger.y + trigger.h + 4.0f);
+        float spaceAbove = (trigger.y - 4.0f) - minClipY;
+        boolean openUpward = spaceBelow < contentH && spaceAbove > spaceBelow;
+        float dropY = openUpward
+                ? (trigger.y - 4.0f - contentH)
+                : (trigger.y + trigger.h + 4.0f);
+        return new DropdownOverlayBox(dropX, dropY, dropW, contentH, itemH, headerH, padY, openUpward, entries);
     }
 
     private SettingsGeometry computeSettingsGeometry(float zoneX, float zoneY, float zoneW, float zoneH) {
@@ -1750,53 +1846,29 @@ public class ClickGuiScreen extends NebulaScreen {
                 ColorUtil.withAlpha(TEXT_WHITE, alpha)
         );
 
-        LangTrackLayout langLayout = computeLanguageTrackLayout(g);
-        batch.drawRoundedRectWithOutline(
-                scaleX(langLayout.trackX, cx, scale),
-                scaleY(langLayout.trackY, cy, scale),
-                langLayout.trackW * scale,
-                langLayout.trackH * scale,
-                8.0f * scale,
-                ColorUtil.argb((int) (10.0f * uiOpacity * alpha), 255, 255, 255),
-                1.0f * scale,
-                ColorUtil.argb((int) (24 * alpha), 255, 255, 255)
+        TriggerBoxBounds langBtn = computeLangDropdownTriggerBounds(g);
+        String activeLangLabel = LocalizationManager.isRussian() ? "Русский" : "English";
+        boolean langHovered = isInside(mx, my, langBtn.x, langBtn.y, langBtn.w, langBtn.h);
+        float langChevAnim = settingsLangDropdownAnim;
+        renderDropdownTriggerBox(
+                batch,
+                langBtn.x, langBtn.y, langBtn.w, langBtn.h,
+                activeLangLabel,
+                settingsLangDropdownOpen, langHovered, langChevAnim,
+                cx, cy, scale, alpha
         );
 
-        LocalizationManager.LanguageMode activeLang = LocalizationManager.getLanguageMode();
-        for (LangSegment seg : langLayout.segments) {
-            boolean selected = activeLang == seg.mode;
-            boolean hovered = isInside(mx, my, seg.x, seg.y, seg.w, seg.h);
-            int segFill = selected
-                    ? ColorUtil.withAlpha(accent, (hovered ? 0.42f : 0.30f) * alpha)
-                    : ColorUtil.argb((int) ((hovered ? 22 : 8) * alpha), 255, 255, 255);
-            int segOutline = selected
-                    ? ColorUtil.withAlpha(accent, (hovered ? 0.98f : 0.85f) * alpha)
-                    : ColorUtil.argb((int) ((hovered ? 45 : 0) * alpha), 255, 255, 255);
-            batch.drawRoundedRectWithOutline(
-                    scaleX(seg.x, cx, scale),
-                    scaleY(seg.y, cy, scale),
-                    seg.w * scale,
-                    seg.h * scale,
-                    6.0f * scale,
-                    segFill,
-                    1.0f * scale,
-                    segOutline
+        // overlayPass: выпадающий список языка поверх карточек настроек (внутри scissor списка)
+        if (settingsLangDropdownOpen || settingsLangDropdownAnim > 0.01f) {
+            DropdownOverlayBox langOverlay = computeDropdownOverlayBox(
+                    langBtn, g.listX, g.listX + g.listW, g.listY, g.listY + g.listH,
+                    LANGUAGE_DROPDOWN_ENTRIES
             );
-
-            float lblSize = 11.5f;
-            float maxLblW = Math.max(20.0f, seg.w - 8.0f);
-            float rawLblW = FontRenderer.getWidth(seg.label, lblSize);
-            if (rawLblW > maxLblW && rawLblW > 1.0f) {
-                lblSize = Math.max(9.0f, lblSize * (maxLblW / rawLblW));
-            }
-            float lblY = seg.y + (seg.h - FontRenderer.getHeight(lblSize)) * 0.5f;
-            FontRenderer.drawCenteredText(
-                    batch,
-                    seg.label,
-                    scaleX(seg.x + seg.w * 0.5f, cx, scale),
-                    scaleY(lblY, cy, scale),
-                    lblSize * scale,
-                    ColorUtil.withAlpha((selected || hovered) ? TEXT_WHITE : TEXT_SECONDARY, alpha)
+            renderDropdownOverlayPass(
+                    batch, "settings_lang", langOverlay, activeLangLabel,
+                    settingsLangDropdownAnim,
+                    g.listX, g.listY, g.listW, g.listH,
+                    cx, cy, scale, alpha, mx, my
             );
         }
 
@@ -2047,6 +2119,28 @@ public class ClickGuiScreen extends NebulaScreen {
             );
         }
 
+        // overlayPass: отрисовка открытого Dropdown ModeSetting поверх остальных карточек и настроек
+        ModeSetting overlayMs = openModeDropdown != null
+                ? openModeDropdown
+                : (modeDropdownAnim > 0.01f ? lastModeDropdown : null);
+        if (overlayMs != null && modeDropdownAnim > 0.01f) {
+            TriggerBoxBounds trigger = findModeTriggerBounds(overlayMs, modules, listX, listY, listW);
+            if (trigger != null) {
+                DropdownOverlayBox box = computeDropdownOverlayBox(
+                        trigger, listX, listX + listW, listY, listBottom,
+                        buildModeDropdownEntries(overlayMs)
+                );
+                renderDropdownOverlayPass(
+                        batch, "mode_" + System.identityHashCode(overlayMs), box, overlayMs.getValue(),
+                        modeDropdownAnim,
+                        listX, listY, listW, listH,
+                        cx, cy, scale, alpha, mx, my
+                );
+            } else if (openModeDropdown != null) {
+                closeDropdown();
+            }
+        }
+
         batch.endScissor();
 
         if (maxScroll > 0.0f) {
@@ -2114,6 +2208,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 canvasHeight
         );
         renderModuleSettingsShapes(batch, m, x, drawerY + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha, mx, my);
+        renderModuleSettingsIcons(batch, m, x, drawerY + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha, mx, my);
         renderModuleSettingsTexts(batch, m, x, drawerY + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha);
         batch.endScissor();
     }
@@ -2189,43 +2284,46 @@ public class ClickGuiScreen extends NebulaScreen {
 
     private void renderModuleCardIcons(RenderBatch2D batch, VisualModule m, float x, float y, float w, float expProgress,
                                        float cx, float cy, float scale, float alpha, float mx, float my) {
-        if (m.getSettings().isEmpty()) {
-            return;
-        }
-        float swX = x + w - 32.0f - 16.0f;
-        float chevX = swX - 28.0f;
-        float chevY = y + 17.0f;
-        boolean chevHover = mx >= chevX && mx <= chevX + 20.0f && my >= chevY && my <= chevY + 20.0f;
+        if (!m.getSettings().isEmpty()) {
+            float swX = x + w - 32.0f - 16.0f;
+            float chevX = swX - 28.0f;
+            float chevY = y + 17.0f;
+            boolean chevHover = mx >= chevX && mx <= chevX + 20.0f && my >= chevY && my <= chevY + 20.0f;
 
-        float iconCenterX = scaleX(chevX + 10.0f, cx, scale);
-        float iconCenterY = scaleY(chevY + 10.0f, cy, scale);
-        float iconSize = 11.0f * scale;
-        int baseIconCol = chevHover ? TEXT_WHITE : TEXT_MUTED;
-        float clampedExp = Math.clamp(expProgress, 0.0f, 1.0f);
-        float plusAlpha = (1.0f - clampedExp) * alpha;
-        float minusAlpha = clampedExp * alpha;
+            float iconCenterX = scaleX(chevX + 10.0f, cx, scale);
+            float iconCenterY = scaleY(chevY + 10.0f, cy, scale);
+            float iconSize = 11.0f * scale;
+            int baseIconCol = chevHover ? TEXT_WHITE : TEXT_MUTED;
+            float clampedExp = Math.clamp(expProgress, 0.0f, 1.0f);
+            float plusAlpha = (1.0f - clampedExp) * alpha;
+            float minusAlpha = clampedExp * alpha;
 
-        if (plusAlpha > 0.02f) {
-            IconAtlas.drawIcon(
-                    batch,
-                    IconAtlas.Icon.PLUS,
-                    iconCenterX,
-                    iconCenterY,
-                    iconSize,
-                    (float) (clampedExp * Math.PI * 0.5),
-                    ColorUtil.withAlpha(baseIconCol, plusAlpha)
-            );
+            if (plusAlpha > 0.02f) {
+                IconAtlas.drawIcon(
+                        batch,
+                        IconAtlas.Icon.PLUS,
+                        iconCenterX,
+                        iconCenterY,
+                        iconSize,
+                        (float) (clampedExp * Math.PI * 0.5),
+                        ColorUtil.withAlpha(baseIconCol, plusAlpha)
+                );
+            }
+            if (minusAlpha > 0.02f) {
+                IconAtlas.drawIcon(
+                        batch,
+                        IconAtlas.Icon.MINUS,
+                        iconCenterX,
+                        iconCenterY,
+                        iconSize,
+                        (float) ((clampedExp - 1.0f) * Math.PI * 0.5),
+                        ColorUtil.withAlpha(baseIconCol, minusAlpha)
+                );
+            }
         }
-        if (minusAlpha > 0.02f) {
-            IconAtlas.drawIcon(
-                    batch,
-                    IconAtlas.Icon.MINUS,
-                    iconCenterX,
-                    iconCenterY,
-                    iconSize,
-                    (float) ((clampedExp - 1.0f) * Math.PI * 0.5),
-                    ColorUtil.withAlpha(baseIconCol, minusAlpha)
-            );
+
+        if (expProgress >= 0.999f) {
+            renderModuleSettingsIcons(batch, m, x, y + 54.0f + 8.0f, w, -100000.0f, 100000.0f, cx, cy, scale, alpha, mx, my);
         }
     }
 
@@ -2282,7 +2380,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 } else if (s instanceof SliderSetting ss) {
                     renderSliderSettingShapes(batch, ss, sx, curSetY, sw, cx, cy, scale, innerAlpha);
                 } else if (s instanceof ModeSetting ms) {
-                    renderModeSettingShapes(batch, ms, sx, curSetY, sw, cx, cy, scale, innerAlpha);
+                    renderModeSettingShapes(batch, ms, sx, curSetY, sw, cx, cy, scale, innerAlpha, mx, my);
                 } else if (s instanceof KeybindSetting ks) {
                     renderKeybindSettingShapes(batch, ks, sx, curSetY, sw, cx, cy, scale, innerAlpha);
                 } else if (s instanceof ActionSetting as) {
@@ -2290,6 +2388,25 @@ public class ClickGuiScreen extends NebulaScreen {
                 } else if (s instanceof ColorSetting cs) {
                     renderColorSettingShapes(batch, cs, sx, curSetY, sw, cx, cy, scale, innerAlpha);
                 }
+            }
+            curSetY += rowH;
+        }
+    }
+
+    private void renderModuleSettingsIcons(RenderBatch2D batch, VisualModule m, float cardX, float startY, float cardW,
+                                           float clipTop, float clipBottom,
+                                           float cx, float cy, float scale, float innerAlpha, float mx, float my) {
+        float curSetY = startY;
+        float sx = cardX + 16.0f;
+        float sw = cardW - 32.0f;
+        for (Setting<?> s : m.getSettings()) {
+            if (!s.isVisible()) continue;
+            float rowH = getSettingRowHeight(s);
+            if (curSetY + rowH >= clipTop && curSetY <= clipBottom && s instanceof ModeSetting ms) {
+                TriggerBoxBounds b = computeModeTriggerBounds(ms, sx, curSetY, sw);
+                boolean hovered = isInside(mx, my, b.x, b.y, b.w, b.h);
+                float chevAnim = modeChevronAnims.getOrDefault(ms, ms == openModeDropdown ? 1.0f : 0.0f);
+                renderDropdownChevronIcon(batch, b.x, b.y, b.w, b.h, ms == openModeDropdown, hovered, chevAnim, cx, cy, scale, innerAlpha);
             }
             curSetY += rowH;
         }
@@ -2447,27 +2564,47 @@ public class ClickGuiScreen extends NebulaScreen {
         );
     }
 
-    private void renderModeSetting(RenderBatch2D batch, ModeSetting ms, float x, float y, float w,
-                                   float cx, float cy, float scale, float alpha) {
-        renderModeSettingShapes(batch, ms, x, y, w, cx, cy, scale, alpha);
-        renderModeSettingTexts(batch, ms, x, y, w, cx, cy, scale, alpha);
+    private TriggerBoxBounds computeModeTriggerBounds(ModeSetting ms, float x, float y, float w) {
+        String modeText = ms.getValue() == null ? "" : ms.getValue();
+        float modeW = FontRenderer.getWidth(modeText, 11.0f) + 30.0f;
+        float btnW = Math.min(Math.max(80.0f, w * 0.56f), Math.max(92.0f, modeW));
+        float btnH = 22.0f;
+        float btnX = x + w - 4.0f - btnW;
+        float btnY = y + 4.0f;
+        return new TriggerBoxBounds(btnX, btnY, btnW, btnH);
+    }
+
+    private TriggerBoxBounds findModeTriggerBounds(ModeSetting targetMs, List<VisualModule> modules,
+                                                   float listX, float listY, float listW) {
+        float curY = listY + scrollOffset;
+        for (VisualModule m : modules) {
+            float expProgress = m.getExpandProgress();
+            float cardH = 54.0f + (expProgress > 0.001f ? computeSettingsHeight(m) * expProgress : 0.0f);
+            if (m.isExpanded() && expProgress > 0.25f) {
+                float slideOffsetY = (1.0f - expProgress) * -8.0f;
+                float curSetY = curY + 54.0f + 8.0f + slideOffsetY;
+                float sx = listX + 16.0f;
+                float sw = listW - 32.0f;
+                for (Setting<?> s : m.getSettings()) {
+                    if (!s.isVisible()) continue;
+                    float rowH = getSettingRowHeight(s);
+                    if (s == targetMs) {
+                        return computeModeTriggerBounds(targetMs, sx, curSetY, sw);
+                    }
+                    curSetY += rowH;
+                }
+            }
+            curY += cardH + 10.0f;
+        }
+        return null;
     }
 
     private void renderModeSettingShapes(RenderBatch2D batch, ModeSetting ms, float x, float y, float w,
-                                         float cx, float cy, float scale, float alpha) {
-        String modeText = ms.getValue();
-        float modeW = FontRenderer.getWidth(modeText, 11.0f * scale) + 18.0f * scale;
-        float btnW = Math.max(82.0f * scale, modeW);
-        float btnH = 20.0f * scale;
-        float btnX = scaleX(x + w - 4.0f, cx, scale) - btnW;
-        float btnY = scaleY(y + 5.0f, cy, scale);
-
-        batch.drawRoundedRectWithOutline(
-                btnX, btnY, btnW, btnH, 6.0f * scale,
-                ColorUtil.argb((int) (14 * alpha), 255, 255, 255),
-                1.0f * scale,
-                ColorUtil.argb((int) (36 * alpha), 255, 255, 255)
-        );
+                                         float cx, float cy, float scale, float alpha, float mx, float my) {
+        TriggerBoxBounds b = computeModeTriggerBounds(ms, x, y, w);
+        boolean open = (ms == openModeDropdown);
+        boolean hovered = isInside(mx, my, b.x, b.y, b.w, b.h);
+        renderDropdownTriggerBoxShapes(batch, b.x, b.y, b.w, b.h, open, hovered, cx, cy, scale, alpha);
     }
 
     private void renderModeSettingTexts(RenderBatch2D batch, ModeSetting ms, float x, float y, float w,
@@ -2481,19 +2618,207 @@ public class ClickGuiScreen extends NebulaScreen {
                 ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
         );
 
-        String modeText = ms.getValue();
-        float modeW = FontRenderer.getWidth(modeText, 11.0f * scale) + 18.0f * scale;
-        float btnW = Math.max(82.0f * scale, modeW);
-        float btnX = scaleX(x + w - 4.0f, cx, scale) - btnW;
-        float btnY = scaleY(y + 5.0f, cy, scale);
-        FontRenderer.drawCenteredText(
+        TriggerBoxBounds b = computeModeTriggerBounds(ms, x, y, w);
+        String modeText = ms.getValue() == null ? "" : ms.getValue();
+        renderDropdownTriggerBoxText(batch, b.x, b.y, b.w, b.h, modeText, cx, cy, scale, alpha);
+    }
+
+    private void renderDropdownTriggerBox(RenderBatch2D batch, float x, float y, float w, float h,
+                                          String label, boolean open, boolean hovered, float chevAnim,
+                                          float cx, float cy, float scale, float alpha) {
+        renderDropdownTriggerBoxShapes(batch, x, y, w, h, open, hovered, cx, cy, scale, alpha);
+        renderDropdownChevronIcon(batch, x, y, w, h, open, hovered, chevAnim, cx, cy, scale, alpha);
+        renderDropdownTriggerBoxText(batch, x, y, w, h, label, cx, cy, scale, alpha);
+    }
+
+    private void renderDropdownTriggerBoxShapes(RenderBatch2D batch, float x, float y, float w, float h,
+                                                boolean open, boolean hovered,
+                                                float cx, float cy, float scale, float alpha) {
+        int accent = ClientSettings.getAccentColor();
+        int fill = (open || hovered)
+                ? ColorUtil.argb((int) ((open ? 28 : 22) * alpha), 255, 255, 255)
+                : ColorUtil.argb((int) (14 * alpha), 255, 255, 255);
+        int border = open
+                ? ColorUtil.withAlpha(accent, 0.85f * alpha)
+                : (hovered
+                        ? ColorUtil.withAlpha(accent, 0.58f * alpha)
+                        : ColorUtil.argb((int) (36 * alpha), 255, 255, 255));
+        batch.drawRoundedRectWithOutline(
+                scaleX(x, cx, scale),
+                scaleY(y, cy, scale),
+                w * scale,
+                h * scale,
+                6.5f * scale,
+                fill,
+                1.0f * scale,
+                border
+        );
+    }
+
+    private void renderDropdownChevronIcon(RenderBatch2D batch, float x, float y, float w, float h,
+                                           boolean open, boolean hovered, float chevAnim,
+                                           float cx, float cy, float scale, float alpha) {
+        if (!IconAtlas.hasGlyph(IconAtlas.Icon.CHEVRON_DOWN)) {
+            return;
+        }
+        int iconCol = open
+                ? ColorUtil.withAlpha(ClientSettings.getAccentColor(), alpha)
+                : ColorUtil.withAlpha(hovered ? TEXT_WHITE : TEXT_MUTED, alpha);
+        float rotRad = (float) (Math.clamp(chevAnim, 0.0f, 1.0f) * Math.PI);
+        IconAtlas.drawIcon(
                 batch,
-                modeText,
-                btnX + btnW * 0.5f,
-                btnY + 4.0f * scale,
+                IconAtlas.Icon.CHEVRON_DOWN,
+                scaleX(x + w - 12.0f, cx, scale),
+                scaleY(y + h * 0.5f, cy, scale),
                 11.0f * scale,
+                rotRad,
+                iconCol
+        );
+    }
+
+    private void renderDropdownTriggerBoxText(RenderBatch2D batch, float x, float y, float w, float h,
+                                              String label, float cx, float cy, float scale, float alpha) {
+        float fontSize = 11.0f;
+        float maxW = Math.max(24.0f, w - 26.0f);
+        String drawn = label;
+        MsdfFont font = FontRenderer.getDefaultFont();
+        if (font != null && FontRenderer.getWidth(drawn, fontSize) > maxW) {
+            drawn = font.trimToWidth(drawn, maxW, fontSize, true);
+        }
+        float textY = y + Math.max(1.0f, (h - FontRenderer.getHeight(fontSize)) * 0.5f);
+        FontRenderer.drawText(
+                batch,
+                drawn,
+                scaleX(x + 9.0f, cx, scale),
+                scaleY(textY, cy, scale),
+                fontSize * scale,
                 ColorUtil.withAlpha(TEXT_WHITE, alpha)
         );
+    }
+
+    private void renderDropdownOverlayPass(RenderBatch2D batch, String hoverKeyPrefix,
+                                           DropdownOverlayBox box, String activeValue, float anim,
+                                           float clipX, float clipY, float clipW, float clipH,
+                                           float cx, float cy, float scale, float alpha,
+                                           float mx, float my) {
+        float p = Math.clamp(anim, 0.0f, 1.0f);
+        float overlayAlpha = alpha * p;
+        if (overlayAlpha <= 0.01f) {
+            return;
+        }
+
+        float curH = Math.max(10.0f, box.h * (0.25f + 0.75f * p));
+        float curY = box.openUpward ? (box.y + box.h - curH) : box.y;
+        float sx = scaleX(box.x, cx, scale);
+        float sy = scaleY(curY, cy, scale);
+        float sw = box.w * scale;
+        float sh = curH * scale;
+        float radius = 9.0f * scale;
+        int accent = ClientSettings.getAccentColor();
+        float uiOpacity = ClientSettings.getUiOpacity();
+        int backdropAlpha = Math.round(Math.max(214.0f, 224.0f * (0.85f + 0.15f * uiOpacity)) * overlayAlpha);
+
+        batch.drawShadow(sx, sy, sw, sh, radius, 14.0f * scale, ColorUtil.argb((int) (145 * overlayAlpha), 0, 0, 0));
+        if (frameBlur != null && frameBlurredTex != 0 && frameBlurFade > 0.001f) {
+            frameBlur.drawBlurredRect(
+                    batch, frameBlurredTex,
+                    sx, sy, sw, sh, radius,
+                    canvasWidth, canvasHeight,
+                    ColorUtil.argb((int) (255.0f * overlayAlpha * frameBlurFade), 255, 255, 255)
+            );
+        }
+        batch.drawRoundedRectWithOutline(
+                sx, sy, sw, sh, radius,
+                ColorUtil.argb(backdropAlpha, 20, 18, 28),
+                1.0f * scale,
+                ColorUtil.argb((int) (56 * overlayAlpha), 255, 255, 255)
+        );
+
+        // Обрезаем содержимое выпадающего меню строго по раскрытой высоте внутри области скролла
+        batch.beginScissor(sx + 1.0f, sy + 1.0f, Math.max(0.0f, sw - 2.0f), Math.max(0.0f, sh - 2.0f), canvasWidth, canvasHeight);
+
+        float dt = AnimationEngine.getDeltaTime();
+        float rowY = box.y + box.padY;
+        for (int i = 0; i < box.entries.size(); i++) {
+            DropdownEntry entry = box.entries.get(i);
+            if (entry.isHeader) {
+                float hFont = 9.6f;
+                float textY = rowY + (box.headerH - FontRenderer.getHeight(hFont)) * 0.5f;
+                FontRenderer.drawText(
+                        batch,
+                        entry.label,
+                        scaleX(box.x + 10.0f, cx, scale),
+                        scaleY(textY, cy, scale),
+                        hFont * scale,
+                        ColorUtil.argb((int) (155 * overlayAlpha), 156, 163, 175)
+                );
+                float labelW = FontRenderer.getWidth(entry.label, hFont);
+                float lineX = box.x + 10.0f + labelW + 7.0f;
+                float lineW = Math.max(0.0f, (box.x + box.w - 10.0f) - lineX);
+                if (lineW > 6.0f) {
+                    batch.drawRect(
+                            scaleX(lineX, cx, scale),
+                            scaleY(rowY + box.headerH * 0.5f, cy, scale),
+                            lineW * scale,
+                            1.0f * scale,
+                            ColorUtil.argb((int) (32 * overlayAlpha), 255, 255, 255)
+                    );
+                }
+                rowY += box.headerH;
+                continue;
+            }
+
+            float itemX = box.x + 4.0f;
+            float itemW = box.w - 8.0f;
+            boolean selected = entry.label.equals(activeValue);
+            boolean hovered = p > 0.45f && isInside(mx, my, itemX, rowY, itemW, box.itemH);
+            String key = hoverKeyPrefix + "_" + i;
+            float hAnim = AnimationEngine.expLerp(dropdownRowHovers.getOrDefault(key, 0.0f), hovered ? 1.0f : 0.0f, 20.0f, dt);
+            dropdownRowHovers.put(key, hAnim);
+
+            if (selected || hAnim > 0.02f) {
+                int rowBg = selected
+                        ? ColorUtil.withAlpha(accent, (0.22f + 0.08f * hAnim) * overlayAlpha)
+                        : ColorUtil.argb((int) (24.0f * hAnim * overlayAlpha), 255, 255, 255);
+                batch.drawRoundedRect(
+                        scaleX(itemX, cx, scale),
+                        scaleY(rowY, cy, scale),
+                        itemW * scale,
+                        box.itemH * scale,
+                        6.0f * scale,
+                        rowBg
+                );
+            }
+
+            float fontSize = 11.0f;
+            float textY = rowY + Math.max(1.0f, (box.itemH - FontRenderer.getHeight(fontSize)) * 0.5f);
+            int textCol = selected
+                    ? ColorUtil.withAlpha(TEXT_WHITE, overlayAlpha)
+                    : ColorUtil.withAlpha(ColorUtil.lerp(0xFFD0CEE0, 0xFFFFFFFF, hAnim), overlayAlpha);
+            FontRenderer.drawText(
+                    batch,
+                    entry.label,
+                    scaleX(itemX + 8.0f, cx, scale),
+                    scaleY(textY, cy, scale),
+                    fontSize * scale,
+                    textCol
+            );
+
+            if (selected && IconAtlas.hasGlyph(IconAtlas.Icon.CHECK)) {
+                IconAtlas.drawIcon(
+                        batch,
+                        IconAtlas.Icon.CHECK,
+                        scaleX(itemX + itemW - 11.0f, cx, scale),
+                        scaleY(rowY + box.itemH * 0.5f, cy, scale),
+                        10.5f * scale,
+                        ColorUtil.withAlpha(accent, overlayAlpha)
+                );
+            }
+
+            rowY += box.itemH;
+        }
+
+        batch.endScissor();
     }
 
     private String getLocalizedKeyText(KeybindSetting ks) {
@@ -2722,6 +3047,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 default -> {}
             }
         }
+        result.sort(Comparator.comparing(VisualModule::getName, String.CASE_INSENSITIVE_ORDER));
         List<VisualModule> immutable = List.copyOf(result);
         tabModulesCache.put(currentTab, immutable);
         return immutable;
@@ -2821,15 +3147,16 @@ public class ClickGuiScreen extends NebulaScreen {
         }
 
         if (currentTab == UiTab.ABOUT) {
-            boolean compact = zoneH < 340.0f || zoneW < 380.0f;
-            float textX = zoneX + (compact ? 20.0f : 28.0f);
-            float linkSize = zoneW < 360.0f ? 12.5f : 14.0f;
-            float linkY = computeAboutLinkY(zoneY, zoneW, zoneH);
-            float linkW = FontRenderer.getWidth(LocalizationManager.tr("about.website"), linkSize);
-            float linkH = Math.max(18.0f, FontRenderer.getHeight(linkSize));
-            if (button == 0 && isInside(mx, my, textX, linkY - 2.0f, linkW, linkH + 6.0f)) {
-                openProjectWebsite();
-                return true;
+            if (button == 0) {
+                AboutLinksLayout links = computeAboutLinksLayout(zoneX, zoneY, zoneW, zoneH);
+                if (isInside(mx, my, links.websiteX, links.websiteY - 2.0f, links.websiteW, links.websiteH + 6.0f)) {
+                    openExternalUrl(PROJECT_URL);
+                    return true;
+                }
+                if (isInside(mx, my, links.sourceX, links.sourceY - 2.0f, links.sourceW, links.sourceH + 6.0f)) {
+                    openExternalUrl(SOURCE_CODE_URL);
+                    return true;
+                }
             }
             return false;
         }
@@ -2849,7 +3176,37 @@ public class ClickGuiScreen extends NebulaScreen {
         if (button != 0) return false;
         SettingsGeometry g = computeSettingsGeometry(zoneX, zoneY, zoneW, zoneH);
         if (!isInside(mx, my, g.listX, g.listY, g.listW, g.listH)) {
+            settingsLangDropdownOpen = false;
             return false;
+        }
+
+        // 0. Перехватываем клики по открытому выпадающему списку языка (поверх карточек снизу)
+        TriggerBoxBounds langBtn = computeLangDropdownTriggerBounds(g);
+        if (settingsLangDropdownOpen) {
+            DropdownOverlayBox langOverlay = computeDropdownOverlayBox(
+                    langBtn, g.listX, g.listX + g.listW, g.listY, g.listY + g.listH,
+                    LANGUAGE_DROPDOWN_ENTRIES
+            );
+            String picked = hitTestDropdownOverlay(langOverlay, mx, my);
+            if (picked != null) {
+                LocalizationManager.setLanguageMode(
+                        "Русский".equals(picked) ? LocalizationManager.LanguageMode.RU : LocalizationManager.LanguageMode.EN
+                );
+                settingsLangDropdownOpen = false;
+                return true;
+            }
+            if (isInside(mx, my, langOverlay.x, langOverlay.y, langOverlay.w, langOverlay.h)
+                    || isInside(mx, my, langBtn.x, langBtn.y, langBtn.w, langBtn.h)) {
+                settingsLangDropdownOpen = false;
+                return true;
+            }
+            settingsLangDropdownOpen = false;
+            return true;
+        }
+
+        if (isInside(mx, my, langBtn.x, langBtn.y, langBtn.w, langBtn.h)) {
+            settingsLangDropdownOpen = true;
+            return true;
         }
 
         // Компактные пресеты цвета
@@ -2922,14 +3279,7 @@ public class ClickGuiScreen extends NebulaScreen {
             curSetY += 42.0f;
         }
 
-        // Переключатель языка интерфейса (Русский / English)
-        LangTrackLayout langLayout = computeLanguageTrackLayout(g);
-        for (LangSegment seg : langLayout.segments) {
-            if (isInside(mx, my, seg.x, seg.y, seg.w, seg.h)) {
-                LocalizationManager.setLanguageMode(seg.mode);
-                return true;
-            }
-        }
+        // Переключатель языка (если список ещё был закрыт — обработан выше)
         return false;
     }
 
@@ -2949,6 +3299,7 @@ public class ClickGuiScreen extends NebulaScreen {
             renameBuffer = "";
             pendingConfirmAction = null;
             pendingConfirmTarget = null;
+            closeAllDropdownsImmediate();
             if (tab == UiTab.CONFIGS) {
                 ConfigManager.refreshConfigs();
             }
@@ -2974,14 +3325,15 @@ public class ClickGuiScreen extends NebulaScreen {
         }
     }
 
-    private void openProjectWebsite() {
+    private void openExternalUrl(String url) {
         try {
-            Util.getOperatingSystem().open(URI.create(PROJECT_URL));
+            Util.getOperatingSystem().open(URI.create(url));
         } catch (Exception ignored) {
             if (client != null && client.keyboard != null) {
-                client.keyboard.setClipboard(PROJECT_URL);
+                client.keyboard.setClipboard(url);
             }
         }
+        lastOpenedUrl = url;
         linkFeedbackTimer = 2.0f;
     }
 
@@ -3189,6 +3541,26 @@ public class ClickGuiScreen extends NebulaScreen {
         return false;
     }
 
+    private String hitTestDropdownOverlay(DropdownOverlayBox box, float mx, float my) {
+        if (!isInside(mx, my, box.x, box.y, box.w, box.h)) {
+            return null;
+        }
+        float rowY = box.y + box.padY;
+        float itemX = box.x + 4.0f;
+        float itemW = box.w - 8.0f;
+        for (DropdownEntry entry : box.entries) {
+            if (entry.isHeader) {
+                rowY += box.headerH;
+                continue;
+            }
+            if (isInside(mx, my, itemX, rowY, itemW, box.itemH)) {
+                return entry.label;
+            }
+            rowY += box.itemH;
+        }
+        return null;
+    }
+
     private boolean handleModulesClick(float mx, float my, int button, float zoneX, float zoneY, float zoneW, float zoneH,
                                        KeybindSetting justStoppedListening) {
         float listX = zoneX + 24.0f;
@@ -3197,11 +3569,55 @@ public class ClickGuiScreen extends NebulaScreen {
         float listH = zoneH - (listY - zoneY) - 16.0f;
 
         if (!isInside(mx, my, listX, listY, listW, listH)) {
+            if (openModeDropdown != null) {
+                openModeDropdown = null;
+                return true;
+            }
             return false;
         }
 
+        List<VisualModule> modules = getModulesForCurrentTab();
+
+        // 0. Перехватываем клики по открытому выпадающему списку ModeSetting ДО элементов под ним
+        if (openModeDropdown != null) {
+            TriggerBoxBounds trigger = findModeTriggerBounds(openModeDropdown, modules, listX, listY, listW);
+            if (trigger != null) {
+                DropdownOverlayBox overlayBox = computeDropdownOverlayBox(
+                        trigger, listX, listX + listW, listY, listY + listH,
+                        buildModeDropdownEntries(openModeDropdown)
+                );
+                if (button == 0) {
+                    String picked = hitTestDropdownOverlay(overlayBox, mx, my);
+                    if (picked != null) {
+                        openModeDropdown.setValue(picked);
+                        openModeDropdown = null;
+                        return true;
+                    }
+                    if (isInside(mx, my, overlayBox.x, overlayBox.y, overlayBox.w, overlayBox.h)) {
+                        // Клик по заголовку-разделителю (Standard / Cosmic) или отступу меню
+                        return true;
+                    }
+                    if (isInside(mx, my, trigger.x, trigger.y, trigger.w, trigger.h)) {
+                        openModeDropdown = null;
+                        return true;
+                    }
+                }
+            }
+
+            // Закрываем текущий список; если кликнули по кнопке другого ModeSetting — сразу открываем его
+            openModeDropdown = null;
+            if (button == 0) {
+                ModeSetting hitOther = findClickedModeTrigger(mx, my, modules, listX, listY, listW);
+                if (hitOther != null) {
+                    openModeDropdown = hitOther;
+                    lastModeDropdown = hitOther;
+                }
+            }
+            return true;
+        }
+
         float curY = listY + scrollOffset;
-        for (VisualModule m : getModulesForCurrentTab()) {
+        for (VisualModule m : modules) {
             float expProgress = m.getExpandProgress();
             float settingsH = computeSettingsHeight(m);
             float cardH = 54.0f + (expProgress > 0.001f ? settingsH * expProgress : 0.0f);
@@ -3255,12 +3671,15 @@ public class ClickGuiScreen extends NebulaScreen {
                         }
                         curSetY += 42.0f;
                     } else if (s instanceof ModeSetting ms) {
-                        if (my >= curSetY && my <= curSetY + 34.0f) {
-                            if (button == 0) ms.cycle();
-                            else if (button == 1) ms.cycleBack();
+                        TriggerBoxBounds mb = computeModeTriggerBounds(ms, listX + 16.0f, curSetY, listW - 32.0f);
+                        if (button == 0 && isInside(mx, my, mb.x, mb.y, mb.w, mb.h)) {
+                            openModeDropdown = (openModeDropdown == ms) ? null : ms;
+                            if (openModeDropdown != null) {
+                                lastModeDropdown = openModeDropdown;
+                            }
                             return true;
                         }
-                        curSetY += 34.0f;
+                        curSetY += getSettingRowHeight(ms);
                     } else if (s instanceof KeybindSetting ks) {
                         String keyText = getLocalizedKeyText(ks);
                         float pillW = Math.max(76.0f, FontRenderer.getWidth(keyText, 11.0f) + 18.0f);
@@ -3316,6 +3735,34 @@ public class ClickGuiScreen extends NebulaScreen {
         return false;
     }
 
+    private ModeSetting findClickedModeTrigger(float mx, float my, List<VisualModule> modules,
+                                               float listX, float listY, float listW) {
+        float curY = listY + scrollOffset;
+        for (VisualModule m : modules) {
+            float expProgress = m.getExpandProgress();
+            float cardH = 54.0f + (expProgress > 0.001f ? computeSettingsHeight(m) * expProgress : 0.0f);
+            if (m.isExpanded() && expProgress > 0.25f && my > curY + 54.0f && my <= curY + cardH) {
+                float slideOffsetY = (1.0f - expProgress) * -8.0f;
+                float curSetY = curY + 54.0f + 8.0f + slideOffsetY;
+                float sx = listX + 16.0f;
+                float sw = listW - 32.0f;
+                for (Setting<?> s : m.getSettings()) {
+                    if (!s.isVisible()) continue;
+                    float rowH = getSettingRowHeight(s);
+                    if (s instanceof ModeSetting ms) {
+                        TriggerBoxBounds b = computeModeTriggerBounds(ms, sx, curSetY, sw);
+                        if (isInside(mx, my, b.x, b.y, b.w, b.h)) {
+                            return ms;
+                        }
+                    }
+                    curSetY += rowH;
+                }
+            }
+            curY += cardH + 10.0f;
+        }
+        return null;
+    }
+
     @Override
     protected boolean onMouseReleased(float mouseX, float mouseY, int button) {
         boolean handled = false;
@@ -3343,6 +3790,9 @@ public class ClickGuiScreen extends NebulaScreen {
         }
         if (closing || maxScroll <= 0.0f || currentTab == UiTab.ABOUT) {
             return false;
+        }
+        if (openModeDropdown != null || settingsLangDropdownOpen) {
+            closeDropdown();
         }
         targetScroll += (float) verticalAmount * 45.0f;
         targetScroll = Math.clamp(targetScroll, -maxScroll, 0.0f);
@@ -3425,6 +3875,11 @@ public class ClickGuiScreen extends NebulaScreen {
             }
         }
 
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && (openModeDropdown != null || settingsLangDropdownOpen)) {
+            closeDropdown();
+            return true;
+        }
+
         if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
             startClosing();
             return true;
@@ -3476,7 +3931,7 @@ public class ClickGuiScreen extends NebulaScreen {
 
         if (currentTab == UiTab.SETTINGS) {
             SettingsGeometry g = computeSettingsGeometry(zoneX, zoneY, zoneW, zoneH);
-            float totalH = g.accentCardH + 10.0f + g.motionCardH + 10.0f;
+            float totalH = g.accentCardH + 10.0f + g.motionCardH + 10.0f + g.langCardH + 10.0f;
             maxScroll = Math.max(0.0f, totalH - g.listH);
         } else if (currentTab == UiTab.CONFIGS) {
             ConfigsGeometry g = computeConfigsGeometry(zoneX, zoneY, zoneW, zoneH);

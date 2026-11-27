@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "id": "nebulavisuals",
-  "version": "0.5 alpha",
+  "version": "0.6 alpha",
   "name": "NebulaVisuals",
   "description": "Визуальный мод на Minecraft, сделанный создателями сервера NebulaPVP",
   "authors": [],
   "contact": {},
   "license": "All-Rights-Reserved",
-  "icon": "assets/nebulavisuals/icon.png",
+  "icon": "logo.png",
   "environment": "client",
   "entrypoints": {
     "fabric-datagen": [

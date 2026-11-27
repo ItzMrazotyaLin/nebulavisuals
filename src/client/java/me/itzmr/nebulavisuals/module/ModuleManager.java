@@ -25,6 +25,7 @@ import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import me.itzmr.nebulavisuals.module.visuals.BlockOverlayModule;
 import me.itzmr.nebulavisuals.module.visuals.ChinaHatModule;
+import me.itzmr.nebulavisuals.module.visuals.CustomEnchantModule;
 import me.itzmr.nebulavisuals.module.visuals.HitParticlesModule;
 import me.itzmr.nebulavisuals.module.visuals.HitboxesModule;
 import me.itzmr.nebulavisuals.module.visuals.ItemPhysicsModule;
@@ -37,9 +38,11 @@ import me.itzmr.nebulavisuals.module.visuals.SmallerRainModule;
 import me.itzmr.nebulavisuals.module.visuals.TargetEspModule;
 import me.itzmr.nebulavisuals.module.visuals.TrailsModule;
 import me.itzmr.nebulavisuals.module.visuals.ViewModelModule;
+import me.itzmr.nebulavisuals.module.visuals.WorldParticleModule;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -73,6 +76,8 @@ public final class ModuleManager {
     private static KillEffectsModule killEffectsModule;
     private static HitboxesModule hitboxesModule;
     private static AnimationsModule animationsModule;
+    private static CustomEnchantModule customEnchantModule;
+    private static WorldParticleModule worldParticleModule;
     private static AutoSprintModule autoSprintModule;
     private static FreelookModule freelookModule;
     private static FullbrightModule fullbrightModule;
@@ -175,6 +180,10 @@ public final class ModuleManager {
 
         killEffectsModule = new KillEffectsModule();
         register(killEffectsModule);
+        customEnchantModule = new CustomEnchantModule();
+        register(customEnchantModule);
+        worldParticleModule = new WorldParticleModule();
+        register(worldParticleModule);
 
         hitboxesModule = new HitboxesModule();
         register(hitboxesModule);
@@ -335,6 +344,16 @@ public final class ModuleManager {
         return killEffectsModule;
     }
 
+    public static CustomEnchantModule getCustomEnchantModule() {
+        if (!initialized) init();
+        return customEnchantModule;
+    }
+
+    public static WorldParticleModule getWorldParticleModule() {
+        if (!initialized) init();
+        return worldParticleModule;
+    }
+
     public static HitboxesModule getHitboxesModule() {
         if (!initialized) init();
         return hitboxesModule;
@@ -425,6 +444,7 @@ public final class ModuleManager {
                 result.add(m);
             }
         }
+        result.sort(Comparator.comparing(VisualModule::getName, String.CASE_INSENSITIVE_ORDER));
         return result;
     }
 

@@ -751,6 +751,9 @@ public final class ConfigManager {
                 if (sEl == null || !isSettingJsonValid(s, sEl)) {
                     return true;
                 }
+                if (s instanceof ModeSetting ms && !ms.getModes().contains(sEl.getAsString())) {
+                    return true;
+                }
             }
             if (!modSettings.keySet().equals(expectedSettingNames)) {
                 return true;
@@ -1080,7 +1083,22 @@ public final class ConfigManager {
             } else if (setting instanceof SliderSetting ss && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) {
                 ss.setValue(el.getAsDouble());
             } else if (setting instanceof ModeSetting ms && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
-                ms.setValue(el.getAsString());
+                String raw = el.getAsString();
+                if (ms.getModes().contains(raw)) {
+                    ms.setValue(raw);
+                } else {
+                    String mapped = switch (raw) {
+                        case "Glass Pill" -> "Pill";
+                        case "Modern Bar" -> "Card";
+                        case "Neon Glow" -> "Island";
+                        case "Palette" -> "Rainbow";
+                        case "Crystals" -> "Gyroscope";
+                        case "Pentagram" -> "Shockwave";
+                        case "Crown" -> "Phantom Box";
+                        default -> ms.getDefaultValue();
+                    };
+                    ms.setValue(ms.getModes().contains(mapped) ? mapped : ms.getDefaultValue());
+                }
             } else if (setting instanceof KeybindSetting ks && el.isJsonPrimitive()) {
                 JsonPrimitive prim = el.getAsJsonPrimitive();
                 if (prim.isNumber()) {

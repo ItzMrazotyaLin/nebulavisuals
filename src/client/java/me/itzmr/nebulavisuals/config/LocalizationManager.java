@@ -52,12 +52,56 @@ public final class LocalizationManager {
         }
     }
 
+    public enum TitleShaderPreset {
+        STARFALL("starfall", "Starfall", "/assets/nebulavisuals/shaders/title_space.fsh"),
+        NEBULA_GLOW("nebula_glow", "Nebula Glow", "/assets/nebulavisuals/shaders/title_nebula.fsh"),
+        AURORA_DRIFT("aurora_drift", "Aurora Drift", "/assets/nebulavisuals/shaders/title_aurora.fsh"),
+        DEEP_ABYSS("deep_abyss", "Deep Abyss", "/assets/nebulavisuals/shaders/title_abyss.fsh");
+
+        public final String id;
+        public final String displayName;
+        public final String fragmentPath;
+
+        TitleShaderPreset(String id, String displayName, String fragmentPath) {
+            this.id = id;
+            this.displayName = displayName;
+            this.fragmentPath = fragmentPath;
+        }
+
+        public TitleShaderPreset next() {
+            TitleShaderPreset[] all = values();
+            return all[(ordinal() + 1) % all.length];
+        }
+
+        public static TitleShaderPreset fromId(String raw, TitleShaderPreset fallback) {
+            if (raw == null) {
+                return fallback;
+            }
+            for (TitleShaderPreset p : values()) {
+                if (p.id.equalsIgnoreCase(raw.trim()) || p.displayName.equalsIgnoreCase(raw.trim())) {
+                    return p;
+                }
+            }
+            return fallback;
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger("NebulaVisuals-Lang");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String CLIENT_CONFIG_FILE = "nebulavisuals_client.json";
     private static final boolean OS_RUSSIAN = "ru".equalsIgnoreCase(Locale.getDefault().getLanguage());
 
+    public static final int DEFAULT_MENU_ACCENT = 0xFF7468F7;
+    public static final int[] MENU_ACCENT_PRESETS = {
+            0xFF7468F7, // Nebula Purple (default)
+            0xFF524DA8, // Deep Indigo
+            0xFF328EE3, // Azure Blue
+            0xFF34D38B  // Mint Green
+    };
+
     private static volatile LanguageMode languageMode = OS_RUSSIAN ? LanguageMode.RU : LanguageMode.EN;
+    private static volatile TitleShaderPreset titleShaderPreset = TitleShaderPreset.STARFALL;
+    private static volatile int menuAccentColor = DEFAULT_MENU_ACCENT;
     private static volatile boolean initialized = false;
 
     private static final Map<String, String> UI_EN = new HashMap<>();
@@ -74,11 +118,81 @@ public final class LocalizationManager {
         TABS_RU.put("Configs", "Конфиги");
         TABS_RU.put("About", "О моде");
 
+        // --- Главное меню и меню паузы ---
+        regUi("title.singleplayer", "Singleplayer", "Одиночная игра");
+        regUi("title.multiplayer", "Multiplayer", "Сетевая игра");
+        regUi("title.settings", "Settings", "Настройки");
+        regUi("title.accounts", "Accounts", "Аккаунты");
+        regUi("title.mods", "Mods", "Моды");
+        regUi("title.exit", "Exit :(", "Выход :(");
+        regUi("title.exit_sure", "Sure?", "Уверен?");
+        regUi("title.customize", "Customize", "Настройка");
+        regUi("title.customize.header", "Main Menu Settings", "Настройки меню");
+        regUi("title.customize.background", "Background", "Фон");
+        regUi("title.customize.language", "Language", "Язык");
+        regUi("title.customize.accent", "Menu Accent", "Акцент меню");
+        regUi("accounts.title", "Accounts", "Аккаунты");
+        regUi("accounts.back", "Back", "Назад");
+        regUi("accounts.current", "Current:", "Текущий:");
+        regUi("accounts.count_one", "%d account", "%d аккаунт");
+        regUi("accounts.count_few", "%d accounts", "%d аккаунта");
+        regUi("accounts.count_many", "%d accounts", "%d аккаунтов");
+        regUi("accounts.placeholder", "Enter username (3-16)...", "Введите никнейм (3-16)...");
+        regUi("accounts.random", "Random", "Случайный");
+        regUi("accounts.login", "Login", "Войти");
+        regUi("accounts.empty_title", "No saved accounts yet", "Сохранённых аккаунтов пока нет");
+        regUi("accounts.empty_sub", "Enter a username above or click Random", "Введите ник выше или нажмите «Случайный»");
+        regUi("accounts.active_badge", "Active", "Активен");
+        regUi("accounts.play_hint", "Switch", "Выбрать");
+        regUi("accounts.status.generated", "Generated: %s", "Сгенерирован: %s");
+        regUi("accounts.status.removed", "Removed %s", "Удалён %s");
+        regUi("accounts.status.switched", "Switched to %s", "Выбран аккаунт %s");
+        regUi("accounts.status.logged_in", "Logged in as %s", "Выполнен вход: %s");
+        regUi("accounts.status.invalid", "Username must be 3-16 chars [a-zA-Z0-9_]", "Ник: 3-16 символов [a-zA-Z0-9_]");
+        regUi("accounts.status.allowed_chars", "Allowed characters: A-Z, 0-9, _", "Разрешены: A-Z, 0-9, _");
+        regUi("accounts.status.failed", "Failed to apply offline session", "Не удалось применить оффлайн-сессию");
+        regUi("mp.title", "Multiplayer", "Сетевая игра");
+        regUi("mp.join", "Join Server", "Подключиться");
+        regUi("mp.direct", "Direct Connect", "По адресу");
+        regUi("mp.add", "Add Server", "Добавить");
+        regUi("mp.edit", "Edit", "Изменить");
+        regUi("mp.delete", "Delete", "Удалить");
+        regUi("mp.delete_sure", "Sure?", "Точно?");
+        regUi("mp.refresh", "Refresh", "Обновить");
+        regUi("mp.back", "Back", "Назад");
+        regUi("mp.pinging", "Pinging...", "Пинг...");
+        regUi("mp.offline", "Can't connect to server", "Не удалось подключиться");
+        regUi("mp.unknown_host", "Unknown host", "Неизвестный хост");
+        regUi("mp.offline_badge", "Offline", "Недоступен");
+        regUi("mp.incompatible", "Incompatible version", "Несовместимая версия");
+        regUi("mp.lan_badge", "LAN", "Сеть LAN");
+        regUi("mp.empty_title", "No servers added yet", "Список серверов пуст");
+        regUi("mp.empty_sub", "Click Add Server or use Direct Connect", "Нажмите «Добавить» или «По адресу»");
+        regUi("mp.direct.title", "Direct Connect", "Подключение по адресу");
+        regUi("mp.direct.address", "Server Address", "Адрес сервера");
+        regUi("mp.direct.placeholder", "play.example.com:25565", "play.example.com:25565");
+        regUi("mp.add.title", "Add Server", "Добавить сервер");
+        regUi("mp.edit.title", "Edit Server Info", "Изменение сервера");
+        regUi("mp.add.name", "Server Name", "Название сервера");
+        regUi("mp.add.address", "Server Address", "Адрес сервера");
+        regUi("mp.add.default_name", "Minecraft Server", "Сервер Minecraft");
+        regUi("mp.add.resource_pack", "Server Resource Packs", "Ресурс-паки сервера");
+        regUi("mp.add.rp.prompt", "Prompt", "Спрашивать");
+        regUi("mp.add.rp.enabled", "Enabled", "Включены");
+        regUi("mp.add.rp.disabled", "Disabled", "Отключены");
+        regUi("mp.add.done", "Done", "Готово");
+        regUi("mp.cancel", "Cancel", "Отмена");
+        regUi("mp.invalid_ip", "Enter a valid server address", "Введите корректный адрес сервера");
+        regUi("connect.back_to_servers", "Back to Server List", "Назад к списку серверов");
+        regUi("connect.back_to_title", "Back to Title Screen", "В главное меню");
+        regUi("pause.title", "Game Paused", "Игра на паузе");
+
         // --- UI / Вкладка About ---
         regUi("about.welcome", "Welcome to the", "Добро пожаловать в");
         regUi("about.dedicated", "Dedicated to the NebulaPVP server", "Посвящено серверу NebulaPVP");
         regUi("about.creator", "Creator:", "Создатель:");
         regUi("about.website", "Project Website", "Сайт проекта");
+        regUi("about.source_code", "Source Code", "Исходный код");
         regUi("about.opened", "(opened)", "(открыто)");
 
         // --- UI / Вкладка Settings ---
@@ -178,7 +292,11 @@ public final class LocalizationManager {
         MODULE_DESCS_RU.put("Displays active status effects with timers and category grouping", "Показывает активные эффекты с таймерами и разделением по категориям");
         MODULE_DESCS_RU.put("Frosted glass combat card with target health, skin & distance", "Стеклянная карточка цели со здоровьем, скином и дистанцией");
         MODULE_DESCS_RU.put("Frosted glass HUD capsule with live client telemetry", "Стеклянная капсула с телеметрией клиента в реальном времени");
+        MODULE_DESCS_RU.put("Customizes enchantment glint color on armor, held items, and inventory items", "Меняет цвет перелива зачарований на броне, предметах в руках и инвентаре");
+        MODULE_DESCS_RU.put("Spawns animated 3D death visuals on dying entities", "Воспроизводит анимированные 3D-эффекты смерти на модели погибшего");
+        MODULE_DESCS_RU.put("Spawns atmospheric 3D particles in the air around the player", "Создаёт атмосферные 3D-частицы в воздухе вокруг игрока");
         MODULE_DESCS_RU.put("Automatically sprint while moving forward", "Автоматический спринт при движении вперёд");
+        MODULE_DESCS_RU.put("Manage offline profiles and switch active username", "Управление оффлайн-профилями и смена активного ника");
         MODULE_DESCS_RU.put("Rotate camera 360 degrees while holding a key without rotating your player", "Свободный обзор камеры на 360° при удержании клавиши без поворота игрока");
         MODULE_DESCS_RU.put("See clearly in dark caves and areas without night vision potion", "Ясная видимость в тёмных пещерах и областях без зелья ночного зрения");
         MODULE_DESCS_RU.put("Smooth animations for inventories, lists, chat, hotbar, creative & F5 camera", "Плавные анимации инвентаря, списков, чата, хотбара, креатива и камеры F5");
@@ -210,6 +328,7 @@ public final class LocalizationManager {
         MODULE_DESCS_RU.put("Overrides client world time, lighting and atmospheric fog distance", "Меняет клиентское время суток и дальность тумана");
 
         // --- Названия настроек ---
+        SETTING_NAMES_RU.put("Brand Style", "Стиль логотипа");
         SETTING_NAMES_RU.put("Accent Color", "Акцентный цвет");
         SETTING_NAMES_RU.put("Saturation", "Насыщенность");
         SETTING_NAMES_RU.put("Brightness", "Яркость");
@@ -287,6 +406,7 @@ public final class LocalizationManager {
         SETTING_NAMES_RU.put("Life Time", "Время жизни");
         SETTING_NAMES_RU.put("Line Width", "Толщина линий");
         SETTING_NAMES_RU.put("Low Durability", "Низкая прочность");
+        SETTING_NAMES_RU.put("Manage Accounts", "Управление аккаунтами");
         SETTING_NAMES_RU.put("Main Hand X", "Правая рука X");
         SETTING_NAMES_RU.put("Main Hand Y", "Правая рука Y");
         SETTING_NAMES_RU.put("Main Hand Z", "Правая рука Z");
@@ -368,9 +488,13 @@ public final class LocalizationManager {
         SETTING_NAMES_RU.put("Workstations", "Верстаки и печи");
         SETTING_NAMES_RU.put("Workstations Dist", "Дист. печей");
         SETTING_NAMES_RU.put("Zoom Key", "Клавиша зума");
+        SETTING_NAMES_RU.put("Enchant Color", "Цвет чар");
+        SETTING_NAMES_RU.put("Particle Type", "Вид частиц");
+        SETTING_NAMES_RU.put("Selects how enchantment glint color is determined", "Выбор способа окрашивания блика чар");
 
         // --- Кнопки ActionSetting ---
         ACTION_LABELS_RU.put("Clean", "Очистить");
+        ACTION_LABELS_RU.put("Open", "Открыть");
 
         init();
     }
@@ -398,13 +522,21 @@ public final class LocalizationManager {
         Path path = resolveClientConfigPath();
         if (path == null) {
             languageMode = osDefault;
+            titleShaderPreset = TitleShaderPreset.STARFALL;
+            menuAccentColor = DEFAULT_MENU_ACCENT;
             return;
         }
         if (!Files.exists(path)) {
             languageMode = osDefault;
+            titleShaderPreset = TitleShaderPreset.STARFALL;
+            menuAccentColor = DEFAULT_MENU_ACCENT;
             saveClientLanguage();
             return;
         }
+        boolean dirty = false;
+        LanguageMode loadedLang = osDefault;
+        TitleShaderPreset loadedShader = TitleShaderPreset.STARFALL;
+        int loadedMenuAccent = DEFAULT_MENU_ACCENT;
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             JsonElement parsed = JsonParser.parseReader(reader);
             if (parsed != null && parsed.isJsonObject()) {
@@ -412,19 +544,49 @@ public final class LocalizationManager {
                 if (obj.has("language") && obj.get("language").isJsonPrimitive()
                         && obj.getAsJsonPrimitive("language").isString()) {
                     String rawId = obj.get("language").getAsString();
-                    LanguageMode parsedMode = LanguageMode.fromId(rawId, osDefault);
-                    languageMode = parsedMode;
-                    if (!parsedMode.id.equalsIgnoreCase(rawId.trim())) {
-                        saveClientLanguage();
+                    loadedLang = LanguageMode.fromId(rawId, osDefault);
+                    if (!loadedLang.id.equalsIgnoreCase(rawId.trim())) {
+                        dirty = true;
                     }
-                    return;
+                } else {
+                    dirty = true;
+                }
+                if (obj.has("titleShader") && obj.get("titleShader").isJsonPrimitive()
+                        && obj.getAsJsonPrimitive("titleShader").isString()) {
+                    String rawShader = obj.get("titleShader").getAsString();
+                    loadedShader = TitleShaderPreset.fromId(rawShader, TitleShaderPreset.STARFALL);
+                    if (!loadedShader.id.equalsIgnoreCase(rawShader.trim())) {
+                        dirty = true;
+                    }
+                } else {
+                    dirty = true;
+                }
+                if (obj.has("menuAccent") && obj.get("menuAccent").isJsonPrimitive()
+                        && obj.getAsJsonPrimitive("menuAccent").isString()) {
+                    String rawAccent = obj.get("menuAccent").getAsString();
+                    Integer parsedAccent = parseMenuAccentPreset(rawAccent);
+                    if (parsedAccent != null) {
+                        loadedMenuAccent = parsedAccent;
+                        if (!formatHexRgb(loadedMenuAccent).equalsIgnoreCase(rawAccent.trim())) {
+                            dirty = true;
+                        }
+                    } else {
+                        dirty = true;
+                    }
+                } else {
+                    dirty = true;
                 }
             }
         } catch (Exception e) {
-            LOGGER.warn("Failed to read client language config {}: {}", path, e.getMessage());
+            LOGGER.warn("Failed to read client config {}: {}", path, e.getMessage());
+            dirty = true;
         }
-        languageMode = osDefault;
-        saveClientLanguage();
+        languageMode = loadedLang;
+        titleShaderPreset = loadedShader;
+        menuAccentColor = loadedMenuAccent;
+        if (dirty) {
+            saveClientLanguage();
+        }
     }
 
     private static synchronized void saveClientLanguage() {
@@ -447,10 +609,44 @@ public final class LocalizationManager {
                 }
             }
             obj.addProperty("language", languageMode.id);
+            obj.addProperty("titleShader", titleShaderPreset.id);
+            obj.addProperty("menuAccent", formatHexRgb(menuAccentColor));
             Files.writeString(path, GSON.toJson(obj), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            LOGGER.warn("Failed to save client language config {}: {}", path, e.getMessage());
+            LOGGER.warn("Failed to save client config {}: {}", path, e.getMessage());
         }
+    }
+
+    private static Integer parseMenuAccentPreset(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("#")) {
+            trimmed = trimmed.substring(1);
+        } else if (trimmed.startsWith("0x") || trimmed.startsWith("0X")) {
+            trimmed = trimmed.substring(2);
+        }
+        if (trimmed.length() == 8) {
+            trimmed = trimmed.substring(2);
+        }
+        if (trimmed.length() != 6) {
+            return null;
+        }
+        try {
+            int argb = 0xFF000000 | (Integer.parseInt(trimmed, 16) & 0x00FFFFFF);
+            for (int preset : MENU_ACCENT_PRESETS) {
+                if (preset == argb) {
+                    return preset;
+                }
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        return null;
+    }
+
+    private static String formatHexRgb(int argb) {
+        return String.format(Locale.ROOT, "#%06X", argb & 0x00FFFFFF);
     }
 
     public static LanguageMode getLanguageMode() {
@@ -462,6 +658,40 @@ public final class LocalizationManager {
             return;
         }
         languageMode = mode;
+        saveClientLanguage();
+    }
+
+    public static TitleShaderPreset getTitleShaderPreset() {
+        if (!initialized) init();
+        return titleShaderPreset;
+    }
+
+    public static void setTitleShaderPreset(TitleShaderPreset preset) {
+        if (preset == null || preset == titleShaderPreset) {
+            return;
+        }
+        titleShaderPreset = preset;
+        saveClientLanguage();
+    }
+
+    public static TitleShaderPreset cycleTitleShaderPreset() {
+        TitleShaderPreset next = getTitleShaderPreset().next();
+        setTitleShaderPreset(next);
+        return next;
+    }
+
+    public static int getMenuAccentColor() {
+        if (!initialized) init();
+        return menuAccentColor;
+    }
+
+    public static void setMenuAccentColor(int argb) {
+        if (!initialized) init();
+        int opaque = 0xFF000000 | (argb & 0x00FFFFFF);
+        if (opaque == menuAccentColor) {
+            return;
+        }
+        menuAccentColor = opaque;
         saveClientLanguage();
     }
 

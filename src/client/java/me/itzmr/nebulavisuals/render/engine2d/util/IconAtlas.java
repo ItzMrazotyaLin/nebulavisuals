@@ -34,6 +34,11 @@ public final class IconAtlas {
         RENAME(0xE3C9, 0),      // 58313: edit / rename
         LOAD(0xE2C4, 0),        // 58052: download / load
         INFO(0xE88E, 0),        // 59534: info (About)
+        PERSON(0xE7FD, 0),      // 59389: person (Singleplayer)
+        GROUP(0xE7EF, 0),       // 59375: group (Multiplayer)
+        ACCOUNT_CIRCLE(0xE853, 0), // 59475: account_circle (Accounts)
+        EXIT(0xE879, 1),        // 59513: exit_to_app (Exit)
+        APPS(0xE5C3, 0),        // 58819: apps (Mods)
         CHECK(0xE5CA, 0),       // 58826
         CLOSE(0xE5CD, 1),       // 58829
         CHEVRON_UP(0xE5CE, 1),  // 58830
@@ -75,6 +80,13 @@ public final class IconAtlas {
             createFallbackAtlas();
         }
         createFunTexture();
+    }
+
+    public static boolean hasGlyph(Icon icon) {
+        if (!initialized) init();
+        if (icon == null) return false;
+        if (icon == Icon.FUN) return true;
+        return msdfIcons != null && msdfIcons.getGlyph(icon.unicode) != null;
     }
 
     /**

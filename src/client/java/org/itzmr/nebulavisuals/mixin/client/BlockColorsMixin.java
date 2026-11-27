@@ -9,6 +9,7 @@ import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.BlockRenderView;
+import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -31,6 +32,20 @@ public class BlockColorsMixin {
         }
         AtmosphereModule module = ModuleManager.getAtmosphereModule();
         if (module != null && module.isFoliageOverrideActive()) {
+            int rgb = module.resolveVegetationBlockRgb(state, pos);
+            cir.setReturnValue((orig & 0xFF000000) | (rgb & 0x00FFFFFF));
+        }
+    }
+
+    @Inject(method = "getParticleColor", at = @At("RETURN"), cancellable = true)
+    private void nebulavisuals$overrideLeavesParticleColor(
+            BlockState state, World world, BlockPos pos, CallbackInfoReturnable<Integer> cir) {
+        if (state == null || !nebulavisuals$isVegetation(state)) {
+            return;
+        }
+        AtmosphereModule module = ModuleManager.getAtmosphereModule();
+        if (module != null && module.isFoliageOverrideActive()) {
+            int orig = cir.getReturnValueI();
             int rgb = module.resolveVegetationBlockRgb(state, pos);
             cir.setReturnValue((orig & 0xFF000000) | (rgb & 0x00FFFFFF));
         }

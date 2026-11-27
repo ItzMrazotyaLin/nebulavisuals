@@ -2,6 +2,7 @@ package org.itzmr.nebulavisuals.mixin.client;
 
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
+import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
 import me.itzmr.nebulavisuals.render.hud.HudEditor;
 import me.itzmr.nebulavisuals.render.hud.KeystrokesRenderer;
 import net.minecraft.client.MinecraftClient;
@@ -28,6 +29,10 @@ public class MouseMixin {
     @Inject(method = "onMouseButton", at = @At("HEAD"), cancellable = true)
     private void nebulavisuals$handleHudDragMouseButton(long window, MouseInput input, int action, CallbackInfo ci) {
         if (this.client == null) {
+            return;
+        }
+        if (this.client.currentScreen instanceof AnimatedScreenAccess access && access.nebulavisuals$isClosing()) {
+            ci.cancel();
             return;
         }
         if (this.client.currentScreen == null && action == GLFW.GLFW_PRESS) {

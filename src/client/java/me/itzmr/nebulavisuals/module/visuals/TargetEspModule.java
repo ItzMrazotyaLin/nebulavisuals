@@ -10,15 +10,15 @@ import java.util.List;
 
 /**
  * 3D-маркер цели (TargetESP) в категории Visuals:
- * режим Orbs рисует светящиеся орбитальные сферы с шлейфом через {@code SphereBatch3D},
- * режим Ring рисует пульсирующее вертикально сканирующее кольцо через {@code RenderBatch3D}.
+ * базовые режимы ({@code Orbs}, {@code Ring}, {@code Spirals}, {@code Halo}, {@code Frame})
+ * и расширенные 3D-режимы ({@code Satellites}, {@code Gyroscope}, {@code Shockwave}, {@code Phantom Box}).
  */
 public class TargetEspModule extends VisualModule {
     public final ModeSetting mode = new ModeSetting(
             "Mode",
             "TargetESP 3D rendering style",
             "Orbs",
-            List.of("Orbs", "Ring", "Spirals", "Halo", "Frame")
+            List.of("Orbs", "Ring", "Spirals", "Halo", "Frame", "Satellites", "Gyroscope", "Shockwave", "Phantom Box")
     );
     public final SliderSetting speed = new SliderSetting(
             "Speed",

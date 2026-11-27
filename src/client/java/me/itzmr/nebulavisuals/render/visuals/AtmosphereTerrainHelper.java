@@ -7,6 +7,8 @@ import net.minecraft.block.Blocks;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.model.BakedQuad;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 
 /**
@@ -43,13 +45,23 @@ public final class AtmosphereTerrainHelper {
     }
 
     public static boolean shouldTintGrassSideQuad(AtmosphereModule module, BlockState state, int tintIndex, Direction face) {
-        return module != null
-                && state != null
-                && state.isOf(Blocks.GRASS_BLOCK)
-                && tintIndex == -1
-                && face != null
-                && face.getAxis().isHorizontal()
-                && module.resolveGrassSideTintMode() > 0;
+        if (module == null || state == null || tintIndex != -1 || face == null) {
+            return false;
+        }
+        if (module.resolveGrassSideTintMode() <= 0) {
+            return false;
+        }
+        if (state.isOf(net.minecraft.block.Blocks.GRASS_BLOCK)) {
+            return face != Direction.UP;
+        }
+        return state.isOf(net.minecraft.block.Blocks.DIRT)
+                || state.isOf(net.minecraft.block.Blocks.COARSE_DIRT)
+                || state.isOf(net.minecraft.block.Blocks.ROOTED_DIRT)
+                || state.isOf(net.minecraft.block.Blocks.FARMLAND)
+                || state.isOf(net.minecraft.block.Blocks.MYCELIUM)
+                || state.isOf(net.minecraft.block.Blocks.PODZOL)
+                || state.isOf(net.minecraft.block.Blocks.DIRT_PATH)
+                || state.isOf(net.minecraft.block.Blocks.MUD);
     }
 
     public static float getGrassSideMulR(int mode) {
@@ -71,6 +83,53 @@ public final class AtmosphereTerrainHelper {
         int r = Math.clamp(Math.round(((argb >>> 16) & 0xFF) * getGrassSideMulR(mode)), 0, 255);
         int g = Math.clamp(Math.round(((argb >>> 8) & 0xFF) * getGrassSideMulG(mode)), 0, 255);
         int b = Math.clamp(Math.round((argb & 0xFF) * getGrassSideMulB(mode)), 0, 255);
+        return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
+    }
+
+    /**
+     * Возвращает {@code true} для блоков листвы ({@link BlockTags#LEAVES}), не имеющих {@code tintIndex}
+     * (например, {@code AZALEA_LEAVES}, {@code FLOWERING_AZALEA_LEAVES}, {@code CHERRY_LEAVES}),
+     * чтобы перекрашивать их вертексным множителем выбранной палитры {@link AtmosphereModule}.
+     */
+    public static boolean shouldTintUntintedLeavesQuad(AtmosphereModule module, BlockState state, int tintIndex) {
+        return module != null
+                && state != null
+                && tintIndex == -1
+                && module.isFoliageOverrideActive()
+                && state.isIn(BlockTags.LEAVES);
+    }
+
+    public static int resolveNormalizedLeavesTintRgb(AtmosphereModule module, BlockPos pos) {
+        int x = pos != null ? pos.getX() : 0;
+        int y = pos != null ? pos.getY() : 0;
+        int z = pos != null ? pos.getZ() : 0;
+        int rgb = module.resolveFoliageClusterColorRgb(x, y, z);
+        float r = ((rgb >>> 16) & 0xFF) / 255.0f;
+        float g = ((rgb >>> 8) & 0xFF) / 255.0f;
+        float b = (rgb & 0xFF) / 255.0f;
+        float maxC = Math.max(r, Math.max(g, b));
+        if (maxC > 0.01f) {
+            r /= maxC;
+            g /= maxC;
+            b /= maxC;
+        } else {
+            r = 1.0f;
+            g = 1.0f;
+            b = 1.0f;
+        }
+        int ir = Math.clamp(Math.round(r * 255.0f), 0, 255);
+        int ig = Math.clamp(Math.round(g * 255.0f), 0, 255);
+        int ib = Math.clamp(Math.round(b * 255.0f), 0, 255);
+        return (ir << 16) | (ig << 8) | ib;
+    }
+
+    public static int applyRgbMultiplier(int argb, int mulRgb) {
+        float mr = ((mulRgb >>> 16) & 0xFF) / 255.0f;
+        float mg = ((mulRgb >>> 8) & 0xFF) / 255.0f;
+        float mb = (mulRgb & 0xFF) / 255.0f;
+        int r = Math.clamp(Math.round(((argb >>> 16) & 0xFF) * mr), 0, 255);
+        int g = Math.clamp(Math.round(((argb >>> 8) & 0xFF) * mg), 0, 255);
+        int b = Math.clamp(Math.round((argb & 0xFF) * mb), 0, 255);
         return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
     }
 

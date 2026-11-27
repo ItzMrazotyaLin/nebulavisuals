@@ -11,7 +11,7 @@ import me.itzmr.nebulavisuals.module.optimization.MemoryCleanerModule;
 import me.itzmr.nebulavisuals.module.utilities.AutoSprintModule;
 import me.itzmr.nebulavisuals.module.utilities.FreelookModule;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
-import me.itzmr.nebulavisuals.render.engine2d.screen.AltManagerScreen;
+import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
 import me.itzmr.nebulavisuals.render.engine2d.screen.ClickGuiScreen;
 import me.itzmr.nebulavisuals.render.engine3d.NebulaRender3DEngine;
 import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
@@ -27,6 +27,7 @@ import me.itzmr.nebulavisuals.render.visuals.KillEffectsRenderer;
 import me.itzmr.nebulavisuals.render.visuals.PredictionsRenderer;
 import me.itzmr.nebulavisuals.render.visuals.TargetEspRenderer;
 import me.itzmr.nebulavisuals.render.visuals.TrailsRenderer;
+import me.itzmr.nebulavisuals.render.visuals.WorldParticleRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -80,21 +81,7 @@ public class NebulavisualsClient implements ClientModInitializer {
             return ActionResult.PASS;
         });
 
-        // Кнопка Alt Manager в левом верхнем углу TitleScreen и GameMenuScreen
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (screen instanceof TitleScreen) {
-                AltManager.tryRestoreLastSessionOnBoot();
-            }
-            if (screen instanceof TitleScreen || screen instanceof GameMenuScreen) {
-                Text label = Text.literal("Alts: " + AltManager.getCurrentUsername());
-                int textW = client.textRenderer != null ? client.textRenderer.getWidth(label) : 84;
-                int btnW = Math.clamp(textW + 18, 96, 175);
-                ButtonWidget altButton = ButtonWidget.builder(label, btn -> client.setScreen(new AltManagerScreen(screen)))
-                        .dimensions(8, 8, btnW, 20)
-                        .build();
-                Screens.getButtons(screen).add(altButton);
-            }
-        });
+        // Сессия восстанавливается при открытии главного меню (кнопка Accounts там же)
 
         // Инициализация 3D-рендера в конце основного прохода мира (Fabric 1.21.11 END_MAIN)
         NebulaRender3DEngine.registerListener(TargetEspRenderer::onRender3D);
@@ -105,6 +92,8 @@ public class NebulavisualsClient implements ClientModInitializer {
         NebulaRender3DEngine.registerListener(BlockOverlayRenderer::onRender3D);
         NebulaRender3DEngine.registerListener(PredictionsRenderer::onRender3D);
         NebulaRender3DEngine.registerListener(KillEffectsRenderer::onRender3D);
+        NebulaRender3DEngine.registerListener(WorldParticleRenderer::onRender3D);
+        WorldRenderEvents.END_MAIN.register(KillEffectsRenderer::onEndMainRender);
         NebulaRender3DEngine.registerListener(HitboxesRenderer::onRender3D);
         NebulaRender3DEngine.registerListener(AtmosphereRenderer::onRender3D);
         WorldRenderEvents.START_MAIN.register(context -> CullingHelper.updateCameraPosition(net.minecraft.client.MinecraftClient.getInstance()));
@@ -117,6 +106,7 @@ public class NebulavisualsClient implements ClientModInitializer {
             }
             JumpCirclesRenderer.onClientTick(client);
             KillEffectsRenderer.onClientTick(client);
+        WorldParticleRenderer.onClientTick(client);
             AtmosphereRenderer.onClientTick(client);
             AutoSprintModule.onClientTick(client);
             FreelookModule.onClientTick(client);
@@ -128,7 +118,8 @@ public class NebulavisualsClient implements ClientModInitializer {
             NotificationsRenderer.onClientTick(client);
             ConfigManager.onClientTick();
             while (clickGuiKey.wasPressed()) {
-                if (client.currentScreen == null) {
+                if (client.currentScreen == null
+                        || (client.currentScreen instanceof AnimatedScreenAccess access && access.nebulavisuals$isClosing())) {
                     client.setScreen(ClickGuiScreen.getInstance());
                 }
             }

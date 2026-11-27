@@ -31,6 +31,13 @@ public class HandledScreenMixin {
     @Unique private boolean nebulavisuals$pushedSlotTransform = false;
     @Unique private boolean nebulavisuals$pushedHighlightTransform = false;
 
+    @Inject(method = "close", at = @At("HEAD"), cancellable = true)
+    private void nebulavisuals$preventDuplicateClosePacket(CallbackInfo ci) {
+        if ((Object) this instanceof AnimatedScreenAccess access && access.nebulavisuals$isClosing()) {
+            ci.cancel();
+        }
+    }
+
     @Inject(
             method = "renderBackground",
             at = @At(

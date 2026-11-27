@@ -50,6 +50,13 @@ public class AbstractTerrainRenderContextMixin {
             return;
         }
 
+        if (AtmosphereTerrainHelper.shouldTintUntintedLeavesQuad(module, blockInfo.blockState, quad.tintIndex())) {
+            int mulRgb = AtmosphereTerrainHelper.resolveNormalizedLeavesTintRgb(module, blockInfo.blockPos);
+            for (int i = 0; i < 4; i++) {
+                quad.color(i, AtmosphereTerrainHelper.applyRgbMultiplier(quad.color(i), mulRgb));
+            }
+        }
+
         if (AtmosphereTerrainHelper.needsWindTagging(blockInfo.blockState)) {
             for (int i = 0; i < 4; i++) {
                 int alphaByte = AtmosphereTerrainHelper.computeVertexAlphaByte(module, blockInfo.blockState, quad.y(i));

@@ -8,15 +8,39 @@ import me.itzmr.nebulavisuals.module.VisualModule;
 import java.util.List;
 
 /**
- * Модуль KillEffects (категория Visuals): воспроизводит 3D-эффект при смерти существа в радиусе видимости
- * (Soul Rise, стилизованная молния Lightning или взрыв частиц Particles Burst).
+ * Модуль {@code KillEffects} (категория {@link Category#VISUALS}):
+ * объединяет анимированные 3D-эффекты на модели погибшего игрока или моба
+ * ({@code Fall & Fade}, {@code Ragdoll Launch}, {@code Ascension}, {@code Shatter / Shrink})
+ * и классические 3D-эффекты ({@code Lightning}, {@code Particles Burst}, {@code Soul Rise},
+ * {@code Helix Vortex}, {@code Shockwave Nova}).
  */
 public class KillEffectsModule extends VisualModule {
+    public static final String MODE_FALL_FADE = "Fall & Fade";
+    public static final String MODE_RAGDOLL_LAUNCH = "Ragdoll Launch";
+    public static final String MODE_ASCENSION = "Ascension";
+    public static final String MODE_SHATTER_SHRINK = "Shatter / Shrink";
+
+    public static final String MODE_LIGHTNING = "Lightning";
+    public static final String MODE_PARTICLES_BURST = "Particles Burst";
+    public static final String MODE_SOUL_RISE = "Soul Rise";
+    public static final String MODE_HELIX_VORTEX = "Helix Vortex";
+    public static final String MODE_SHOCKWAVE_NOVA = "Shockwave Nova";
+
     public final ModeSetting mode = new ModeSetting(
             "Mode",
-            "3D kill visual effect style",
-            "Soul Rise",
-            List.of("Soul Rise", "Lightning", "Particles Burst", "Helix Vortex", "Shockwave Nova")
+            "3D death visual effect style",
+            MODE_FALL_FADE,
+            List.of(
+                    MODE_FALL_FADE,
+                    MODE_RAGDOLL_LAUNCH,
+                    MODE_ASCENSION,
+                    MODE_SHATTER_SHRINK,
+                    MODE_LIGHTNING,
+                    MODE_PARTICLES_BURST,
+                    MODE_SOUL_RISE,
+                    MODE_HELIX_VORTEX,
+                    MODE_SHOCKWAVE_NOVA
+            )
     );
     public final BooleanSetting onlyPlayers = new BooleanSetting(
             "Only Players",
@@ -25,7 +49,7 @@ public class KillEffectsModule extends VisualModule {
     );
 
     public KillEffectsModule() {
-        super("KillEffects", "Spawns stylized 3D visual effects when nearby entities die", Category.VISUALS, false);
+        super("KillEffects", "Spawns animated 3D death visuals on dying entities", Category.VISUALS, false);
         addSettings(mode, onlyPlayers);
     }
 }

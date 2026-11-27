@@ -34,7 +34,21 @@ public final class Texture2D implements AutoCloseable {
      * в OpenGL текстуру с линейной фильтрацией и отключёнными mip-уровнями.
      */
     public static Texture2D fromResource(String resourcePath) {
-        byte[] bytes = readResourceBytes(resourcePath);
+        return fromPngBytesInternal(readResourceBytes(resourcePath), resourcePath);
+    }
+
+    /**
+     * Декодирует PNG из массива байтов (например, иконку сервера {@code ServerInfo.getFavicon()})
+     * в OpenGL-текстуру с линейной фильтрацией.
+     */
+    public static Texture2D fromPngBytes(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalArgumentException("Empty PNG byte array");
+        }
+        return fromPngBytesInternal(bytes, "png-bytes(" + bytes.length + ")");
+    }
+
+    private static Texture2D fromPngBytesInternal(byte[] bytes, String sourceName) {
         ByteBuffer nativeData = MemoryUtil.memAlloc(bytes.length);
         nativeData.put(bytes).flip();
 
@@ -48,7 +62,7 @@ public final class Texture2D implements AutoCloseable {
 
             ByteBuffer image = STBImage.stbi_load_from_memory(nativeData, w, h, comp, 4);
             if (image == null) {
-                throw new RuntimeException("Failed to decode PNG image: " + resourcePath + " (" + STBImage.stbi_failure_reason() + ")");
+                throw new RuntimeException("Failed to decode PNG image: " + sourceName + " (" + STBImage.stbi_failure_reason() + ")");
             }
 
             imgW = w.get(0);

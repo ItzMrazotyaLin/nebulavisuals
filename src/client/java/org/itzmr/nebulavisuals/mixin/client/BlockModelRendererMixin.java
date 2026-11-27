@@ -58,6 +58,11 @@ public class BlockModelRendererMixin {
             outR *= AtmosphereTerrainHelper.getGrassSideMulR(mode);
             outG *= AtmosphereTerrainHelper.getGrassSideMulG(mode);
             outB *= AtmosphereTerrainHelper.getGrassSideMulB(mode);
+        } else if (AtmosphereTerrainHelper.shouldTintUntintedLeavesQuad(module, state, quad.tintIndex())) {
+            int mulRgb = AtmosphereTerrainHelper.resolveNormalizedLeavesTintRgb(module, pos);
+            outR *= ((mulRgb >>> 16) & 0xFF) / 255.0f;
+            outG *= ((mulRgb >>> 8) & 0xFF) / 255.0f;
+            outB *= (mulRgb & 0xFF) / 255.0f;
         }
         VertexConsumer target = AtmosphereTerrainHelper.wrapForQuad(instance, state, quad);
         target.quad(matrixEntry, quad, brightnesses, outR, outG, outB, alpha, lights, overlay);

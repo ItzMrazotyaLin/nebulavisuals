@@ -1,12 +1,33 @@
 package me.itzmr.nebulavisuals.module.hud;
 
 import me.itzmr.nebulavisuals.module.BooleanSetting;
+import me.itzmr.nebulavisuals.module.ModeSetting;
+
+import java.util.List;
 
 /**
- * HUD-модуль Watermark: перетаскиваемая стеклянная капсула с брендом NebulaVisuals,
+ * HUD-модуль Watermark: перетаскиваемый виджет с брендом NebulaVisuals ({@code Text}/{@code Icon}),
+ * 4 структурными стилями ({@code Pill}, {@code Card}, {@code Island}, {@code Minimal}),
  * телеметрией клиента и умным сдвигом под активные BossBar'ы.
  */
 public class WatermarkModule extends HudModule {
+    public static final String STYLE_PILL = "Pill";
+    public static final String STYLE_CARD = "Card";
+    public static final String STYLE_ISLAND = "Island";
+    public static final String STYLE_MINIMAL = "Minimal";
+
+    public final ModeSetting style = new ModeSetting(
+            "Style",
+            "Watermark container geometry and layout style",
+            STYLE_PILL,
+            List.of(STYLE_PILL, STYLE_CARD, STYLE_ISLAND, STYLE_MINIMAL)
+    );
+    public final ModeSetting brandStyle = new ModeSetting(
+            "Brand Style",
+            "Display NebulaVisuals text or accent-colored logo icon",
+            "Text",
+            List.of("Text", "Icon")
+    );
     public final BooleanSetting showUsername = new BooleanSetting(
             "Show Username",
             "Display active player account username",
@@ -41,6 +62,8 @@ public class WatermarkModule extends HudModule {
     public WatermarkModule() {
         super("Watermark", "Frosted glass HUD capsule with live client telemetry", true, 10.0f, 10.0f);
         addSettings(
+                style,
+                brandStyle,
                 showUsername,
                 showServer,
                 showFps,

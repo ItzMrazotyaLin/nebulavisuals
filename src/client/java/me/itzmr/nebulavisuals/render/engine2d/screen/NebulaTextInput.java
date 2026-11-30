@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.engine2d.screen;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
 import me.itzmr.nebulavisuals.render.engine2d.font.FontRenderer;
 import me.itzmr.nebulavisuals.render.engine2d.util.ColorUtil;
@@ -74,13 +75,13 @@ public final class NebulaTextInput {
                 ? ColorUtil.withAlpha(0xFFEF4444, 0.85f * alpha)
                 : (focused
                         ? ColorUtil.withAlpha(accent, 0.82f * alpha)
-                        : ColorUtil.argb((int) (26 * alpha), 255, 255, 255));
+                        : ThemeManager.subtleBorder(alpha));
 
         float rad = (h * 0.5f) * scale;
         batch.drawRoundedRectWithOutline(
                 scaleCoord(x, cx, scale), scaleCoord(y, cy, scale),
                 w * scale, h * scale, rad,
-                ColorUtil.argb((int) (175.0f * uiOpacity * alpha), 12, 13, 21),
+                ThemeManager.inputBg(uiOpacity, alpha),
                 1.0f * scale, borderColor
         );
 
@@ -109,7 +110,7 @@ public final class NebulaTextInput {
                         batch, placeholder,
                         scaleCoord(clipX, cx, scale), scaleCoord(textY, cy, scale),
                         textSize * scale,
-                        ColorUtil.argb((int) (120 * alpha), 156, 163, 175)
+                        ThemeManager.textMuted(0.75f * alpha)
                 );
             }
         } else {
@@ -131,7 +132,7 @@ public final class NebulaTextInput {
                     batch, raw,
                     scaleCoord(drawTextX, cx, scale), scaleCoord(textY, cy, scale),
                     textSize * scale,
-                    ColorUtil.argb((int) (255 * alpha), 243, 244, 246)
+                    ThemeManager.textPrimary(alpha)
             );
         }
 

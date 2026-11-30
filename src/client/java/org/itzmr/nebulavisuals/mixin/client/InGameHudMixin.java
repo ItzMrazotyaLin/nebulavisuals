@@ -176,7 +176,7 @@ public class InGameHudMixin {
     @Inject(method = "renderPortalOverlay", at = @At("HEAD"), cancellable = true)
     private void nebulavisuals$disablePortalDistortion(DrawContext context, float nauseaStrength, CallbackInfo ci) {
         NoRenderModule noRender = ModuleManager.getNoRenderModule();
-        if (noRender != null && noRender.shouldCancelOverlays()) {
+        if (noRender != null && noRender.shouldCancelPortalOverlay()) {
             ci.cancel();
         }
     }
@@ -184,7 +184,7 @@ public class InGameHudMixin {
     @Inject(method = "renderNauseaOverlay", at = @At("HEAD"), cancellable = true)
     private void nebulavisuals$disableNauseaDistortion(DrawContext context, float nauseaStrength, CallbackInfo ci) {
         NoRenderModule noRender = ModuleManager.getNoRenderModule();
-        if (noRender != null && noRender.shouldCancelOverlays()) {
+        if (noRender != null && (noRender.shouldCancelEffects() || noRender.shouldCancelOverlays())) {
             ci.cancel();
         }
     }

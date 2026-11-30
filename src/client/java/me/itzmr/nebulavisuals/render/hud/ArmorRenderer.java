@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.ArmorHudModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -122,12 +123,11 @@ public final class ArmorRenderer {
 
         float scaledW = baseW * hudScale;
         float scaledH = baseH * hudScale;
-        float maxX = Math.max(HudGlassHelper.MARGIN_EDGE, canvasW - scaledW - HudGlassHelper.MARGIN_EDGE);
-        float maxY = Math.max(HudGlassHelper.MARGIN_EDGE, canvasH - scaledH - HudGlassHelper.MARGIN_EDGE);
-        float targetX = Math.clamp(module.getHudX(), HudGlassHelper.MARGIN_EDGE, maxX);
-        float targetY = Math.clamp(module.getHudY(), HudGlassHelper.MARGIN_EDGE, maxY);
+        boolean viewportChanged = module.checkViewportChanged(canvasW, canvasH);
+        float targetX = module.resolveCanvasX(canvasW, scaledW, HudGlassHelper.MARGIN_EDGE);
+        float targetY = module.resolveCanvasY(canvasH, scaledH, HudGlassHelper.MARGIN_EDGE);
 
-        boolean interactive = HudGlassHelper.isInteractive(module);
+        boolean interactive = viewportChanged || HudGlassHelper.isInteractive(module);
         smoothX = HudGlassHelper.resolveAxisPosition(targetX, smoothX, interactive, dt);
         smoothY = HudGlassHelper.resolveAxisPosition(targetY, smoothY, interactive, dt);
 
@@ -188,7 +188,7 @@ public final class ArmorRenderer {
 
         int accent = ClientSettings.getAccentColor();
         int borderColor = ColorUtil.withAlpha(accent, 0.45f * fadeAlpha);
-        int trackColor = ColorUtil.argb((int) (60.0f * fadeAlpha), 255, 255, 255);
+        int trackColor = ThemeManager.trackBg(1.25f * fadeAlpha);
         float textFont = FONT_SIZE * frameHudScale;
 
         batch.begin(frameCanvasW, frameCanvasH, frameUiScale);
@@ -200,8 +200,8 @@ public final class ArmorRenderer {
         );
 
         float headerFont = FONT_HEADER_SIZE * frameHudScale;
-        int headerTitleColor = ColorUtil.argb((int) (245.0f * fadeAlpha), 243, 244, 246);
-        int dividerColor = ColorUtil.argb((int) (46.0f * fadeAlpha), 255, 255, 255);
+        int headerTitleColor = ThemeManager.textPrimary(fadeAlpha);
+        int dividerColor = ThemeManager.dividerColor(1.4f * fadeAlpha);
         HudGlassHelper.drawHudHeader(
                 batch,
                 "Armor",
@@ -275,16 +275,20 @@ public final class ArmorRenderer {
     }
 
     private static int resolveDurabilityColor(float frac, int accent) {
-        int healthy = ColorUtil.lerp(0xFF4ADE80, accent, 0.35f);
+        float lightMix = ThemeManager.getLightMix();
+        int green = ColorUtil.lerp(0xFF4ADE80, 0xFF15803D, lightMix);
+        int yellow = ColorUtil.lerp(0xFFFACC15, 0xFFB45309, lightMix);
+        int red = ColorUtil.lerp(0xFFEF4444, 0xFFDC2626, lightMix);
+        int healthy = ColorUtil.lerp(green, accent, 0.35f);
         if (frac >= 0.60f) {
             return healthy;
         }
         if (frac >= 0.25f) {
             float t = (frac - 0.25f) / 0.35f;
-            return ColorUtil.lerp(0xFFFACC15, healthy, t);
+            return ColorUtil.lerp(yellow, healthy, t);
         }
         float t = Math.clamp(frac / 0.25f, 0.0f, 1.0f);
-        return ColorUtil.lerp(0xFFEF4444, 0xFFFACC15, t);
+        return ColorUtil.lerp(red, yellow, t);
     }
 
     private static void collectArmor(MinecraftClient client, ArmorHudModule module) {

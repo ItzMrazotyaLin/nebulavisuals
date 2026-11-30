@@ -101,6 +101,9 @@ public final class LocalizationManager {
 
     private static volatile LanguageMode languageMode = OS_RUSSIAN ? LanguageMode.RU : LanguageMode.EN;
     private static volatile TitleShaderPreset titleShaderPreset = TitleShaderPreset.STARFALL;
+    private static volatile ClientTheme clientTheme = ClientTheme.DARK;
+    private static volatile boolean adaptMenuBackground = true;
+    private static volatile boolean vanillaMenu = false;
     private static volatile int menuAccentColor = DEFAULT_MENU_ACCENT;
     private static volatile boolean initialized = false;
 
@@ -130,7 +133,11 @@ public final class LocalizationManager {
         regUi("title.customize.header", "Main Menu Settings", "Настройки меню");
         regUi("title.customize.background", "Background", "Фон");
         regUi("title.customize.language", "Language", "Язык");
+        regUi("title.customize.theme", "Theme", "Тема");
+        regUi("title.customize.adapt_bg", "Adapt Background", "Фон под тему");
         regUi("title.customize.accent", "Menu Accent", "Акцент меню");
+        regUi("title.customize.minecraft_menu", "Minecraft Menu", "Меню Minecraft");
+        regUi("title.nebula_menu", "NebulaVisuals Menu", "Меню NebulaVisuals");
         regUi("accounts.title", "Accounts", "Аккаунты");
         regUi("accounts.back", "Back", "Назад");
         regUi("accounts.current", "Current:", "Текущий:");
@@ -197,6 +204,7 @@ public final class LocalizationManager {
 
         // --- UI / Вкладка Settings ---
         regUi("settings.interface_motion", "Interface & Motion", "Интерфейс и анимации");
+        regUi("settings.theme", "Interface Theme", "Тема интерфейса");
         regUi("settings.language", "Interface Language", "Язык интерфейса");
 
         // --- UI / Вкладка Configs ---
@@ -321,7 +329,11 @@ public final class LocalizationManager {
         MODULE_DESCS_RU.put("Distance-cull block entities, foliage, pots, seagrass, glass, doors, beds & more", "Отсечение далёких блок-сущностей, листвы, травы, стекла, дверей и кроватей");
         MODULE_DESCS_RU.put("Distance-cull frames, armor stands, items, mobs & fire while keeping combat safe", "Отсечение далёких рамок, стоек, предметов, мобов и огня с защитой боя");
         MODULE_DESCS_RU.put("Monitor JVM heap usage and safely free unused memory & temporary caches", "Следит за памятью JVM и безопасно очищает неиспользуемый кэш");
-        MODULE_DESCS_RU.put("Disable obstructing screen overlays, hurt shake, and totem popup", "Убирает мешающие экранные оверлеи, тряску от урона и анимацию тотема");
+        MODULE_DESCS_RU.put("Disable obstructing screen overlays, negative effects, and portal wobble", "Убирает мешающие экранные оверлеи, негативные эффекты и тряску в портале");
+        MODULE_DESCS_RU.put("Show live countdown timer badges above primed TNT entities", "Показывает обратный отсчёт в секундах над зажжённым ТНТ");
+        MODULE_DESCS_RU.put("Emit dynamic light from held torches, lanterns, glowstone, and dropped items", "Динамический свет от факелов, фонарей и светящихся предметов в руках и на земле");
+        MODULE_DESCS_RU.put("Inventory & chest RMB drag, Shift+LMB drag, and wheel item transfers", "Протягивание ПКМ по 1 предмету, Shift+ЛКМ и перенос колёсиком в сундуках");
+        MODULE_DESCS_RU.put("Windows 3.1 16-color VGA dithering shader with optional 1992 PC lag simulation", "Ретро-шейдер Windows 3.1 (16 цветов + дизеринг) и эмуляция лагов 1992 г.");
         MODULE_DESCS_RU.put("Frustum/wall-cull hidden particles and deterministically cap excess particles", "Отсекает скрытые частицы и ограничивает плотные скопления без мерцания");
         MODULE_DESCS_RU.put("Throttle FPS when unfocused and optionally skip world render while minimized", "Ограничивает FPS в фоне и пропускает рендер мира при свёрнутом окне");
         MODULE_DESCS_RU.put("Hold key to smoothly zoom FOV and adjust magnification with scroll wheel", "Плавное приближение камеры по клавише и настройка кратности колёсиком мыши");
@@ -346,6 +358,8 @@ public final class LocalizationManager {
         SETTING_NAMES_RU.put("Foliage Color", "Цвет растительности");
         SETTING_NAMES_RU.put("Shade Variation", "Разнообразие оттенков");
         SETTING_NAMES_RU.put("Wind", "Ветер");
+        SETTING_NAMES_RU.put("Custom Saturation", "Насыщенность");
+        SETTING_NAMES_RU.put("Saturation", "Уровень насыщенности");
 
         SETTING_NAMES_RU.put("Affect Others", "Другие игроки");
         SETTING_NAMES_RU.put("Amount", "Количество");
@@ -490,6 +504,14 @@ public final class LocalizationManager {
         SETTING_NAMES_RU.put("Zoom Key", "Клавиша зума");
         SETTING_NAMES_RU.put("Enchant Color", "Цвет чар");
         SETTING_NAMES_RU.put("Particle Type", "Вид частиц");
+        SETTING_NAMES_RU.put("Weather", "Погода");
+        SETTING_NAMES_RU.put("No Effects", "Без эффектов");
+        SETTING_NAMES_RU.put("No Sprint FOV", "Без FOV при беге");
+        SETTING_NAMES_RU.put("No Portal Effects", "Без эффекта портала");
+        SETTING_NAMES_RU.put("RMB Drag", "Протягивание ПКМ");
+        SETTING_NAMES_RU.put("LMB Shift Drag", "Shift+ЛКМ протягивание");
+        SETTING_NAMES_RU.put("Wheel Tweaks", "Перенос колёсиком");
+        SETTING_NAMES_RU.put("Lag Simulation", "Эмуляция лагов");
         SETTING_NAMES_RU.put("Selects how enchantment glint color is determined", "Выбор способа окрашивания блика чар");
 
         // --- Кнопки ActionSetting ---
@@ -523,12 +545,14 @@ public final class LocalizationManager {
         if (path == null) {
             languageMode = osDefault;
             titleShaderPreset = TitleShaderPreset.STARFALL;
+            clientTheme = ClientTheme.DARK;
             menuAccentColor = DEFAULT_MENU_ACCENT;
             return;
         }
         if (!Files.exists(path)) {
             languageMode = osDefault;
             titleShaderPreset = TitleShaderPreset.STARFALL;
+            clientTheme = ClientTheme.DARK;
             menuAccentColor = DEFAULT_MENU_ACCENT;
             saveClientLanguage();
             return;
@@ -536,6 +560,7 @@ public final class LocalizationManager {
         boolean dirty = false;
         LanguageMode loadedLang = osDefault;
         TitleShaderPreset loadedShader = TitleShaderPreset.STARFALL;
+        ClientTheme loadedTheme = ClientTheme.DARK;
         int loadedMenuAccent = DEFAULT_MENU_ACCENT;
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             JsonElement parsed = JsonParser.parseReader(reader);
@@ -561,6 +586,32 @@ public final class LocalizationManager {
                 } else {
                     dirty = true;
                 }
+                if (obj.has("theme") && obj.get("theme").isJsonPrimitive()
+                        && obj.getAsJsonPrimitive("theme").isString()) {
+                    String rawTheme = obj.get("theme").getAsString();
+                    loadedTheme = ClientTheme.fromId(rawTheme, ClientTheme.DARK);
+                    if (!loadedTheme.id.equalsIgnoreCase(rawTheme.trim())) {
+                        dirty = true;
+                    }
+                } else {
+                    dirty = true;
+                }
+                boolean loadedAdaptBg = true;
+                if (obj.has("adaptMenuBackground") && obj.get("adaptMenuBackground").isJsonPrimitive()
+                        && obj.getAsJsonPrimitive("adaptMenuBackground").isBoolean()) {
+                    loadedAdaptBg = obj.get("adaptMenuBackground").getAsBoolean();
+                } else {
+                    dirty = true;
+                }
+                adaptMenuBackground = loadedAdaptBg;
+                boolean loadedVanillaMenu = false;
+                if (obj.has("vanillaMenu") && obj.get("vanillaMenu").isJsonPrimitive()
+                        && obj.getAsJsonPrimitive("vanillaMenu").isBoolean()) {
+                    loadedVanillaMenu = obj.get("vanillaMenu").getAsBoolean();
+                } else {
+                    dirty = true;
+                }
+                vanillaMenu = loadedVanillaMenu;
                 if (obj.has("menuAccent") && obj.get("menuAccent").isJsonPrimitive()
                         && obj.getAsJsonPrimitive("menuAccent").isString()) {
                     String rawAccent = obj.get("menuAccent").getAsString();
@@ -576,6 +627,10 @@ public final class LocalizationManager {
                 } else {
                     dirty = true;
                 }
+                if (obj.has("replays")) {
+                    obj.remove("replays");
+                    dirty = true;
+                }
             }
         } catch (Exception e) {
             LOGGER.warn("Failed to read client config {}: {}", path, e.getMessage());
@@ -583,10 +638,15 @@ public final class LocalizationManager {
         }
         languageMode = loadedLang;
         titleShaderPreset = loadedShader;
+        clientTheme = loadedTheme;
         menuAccentColor = loadedMenuAccent;
         if (dirty) {
             saveClientLanguage();
         }
+    }
+
+    public static void saveClientConfig() {
+        saveClientLanguage();
     }
 
     private static synchronized void saveClientLanguage() {
@@ -610,7 +670,11 @@ public final class LocalizationManager {
             }
             obj.addProperty("language", languageMode.id);
             obj.addProperty("titleShader", titleShaderPreset.id);
+            obj.addProperty("theme", clientTheme.id);
+            obj.addProperty("adaptMenuBackground", adaptMenuBackground);
+            obj.addProperty("vanillaMenu", vanillaMenu);
             obj.addProperty("menuAccent", formatHexRgb(menuAccentColor));
+            obj.remove("replays");
             Files.writeString(path, GSON.toJson(obj), StandardCharsets.UTF_8);
         } catch (IOException e) {
             LOGGER.warn("Failed to save client config {}: {}", path, e.getMessage());
@@ -671,6 +735,52 @@ public final class LocalizationManager {
             return;
         }
         titleShaderPreset = preset;
+        saveClientLanguage();
+    }
+
+    public static ClientTheme getClientTheme() {
+        if (!initialized) init();
+        return clientTheme;
+    }
+
+    public static void setClientTheme(ClientTheme theme) {
+        if (!initialized) init();
+        if (theme == null || theme == clientTheme) {
+            return;
+        }
+        clientTheme = theme;
+        saveClientLanguage();
+    }
+
+    public static boolean isAdaptMenuBackground() {
+        if (!initialized) init();
+        return adaptMenuBackground;
+    }
+
+    public static void setAdaptMenuBackground(boolean adapt) {
+        if (!initialized) init();
+        if (adaptMenuBackground == adapt) {
+            return;
+        }
+        adaptMenuBackground = adapt;
+        saveClientLanguage();
+    }
+
+    public static boolean isLightMenuBackground() {
+        return getClientTheme() == ClientTheme.LIGHT && isAdaptMenuBackground();
+    }
+
+    public static boolean isVanillaMenu() {
+        if (!initialized) init();
+        return vanillaMenu;
+    }
+
+    public static void setVanillaMenu(boolean vanilla) {
+        if (!initialized) init();
+        if (vanillaMenu == vanilla) {
+            return;
+        }
+        vanillaMenu = vanilla;
         saveClientLanguage();
     }
 

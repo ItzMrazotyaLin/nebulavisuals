@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.hud.HudModule;
 import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
 import me.itzmr.nebulavisuals.render.engine2d.blur.KawaseBlur;
@@ -64,7 +65,7 @@ public final class HudGlassHelper {
         float blurFade = blurStrength <= 0.01f ? 0.0f : Math.clamp(blurStrength / 0.25f, 0.0f, 1.0f);
 
         batch.drawShadow(x, y, w, h, radius, 12.0f * hudScale,
-                ColorUtil.argb((int) (88.0f * fadeAlpha), 0, 0, 0));
+                ThemeManager.shadowColor(88, fadeAlpha));
 
         if (blurredTex != 0 && blurFade > 0.001f) {
             blur.drawBlurredRect(
@@ -74,7 +75,7 @@ public final class HudGlassHelper {
             );
         }
 
-        int bgColor = ColorUtil.argb((int) (230.0f * uiOpacity * fadeAlpha), 13, 15, 18);
+        int bgColor = ThemeManager.hudCardBg(uiOpacity, fadeAlpha);
         batch.drawRoundedRectWithOutline(x, y, w, h, radius, bgColor, 1.0f * hudScale, borderColor);
     }
 

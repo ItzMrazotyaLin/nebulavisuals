@@ -14,6 +14,7 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.LightType;
 import org.joml.Vector3f;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -284,9 +285,21 @@ public final class AtmosphereRenderer {
                 continue;
             }
 
-            int baseColor = COLOR[i];
+            // Адаптируем яркость падающих листьев под освещённость мира (небо с учётом ночи + блок-свет рядом)
+            GROUND_POS.set(MathHelper.floor(POS_X[i]), MathHelper.floor(POS_Y[i]), MathHelper.floor(POS_Z[i]));
+            int skyLight = client.world.getLightLevel(LightType.SKY, GROUND_POS);
+            int blockLight = Math.max(
+                    client.world.getLightLevel(LightType.BLOCK, GROUND_POS),
+                    DynamicLightsHelper.computeLightAt(POS_X[i], POS_Y[i], POS_Z[i])
+            );
+            float skyFactor = Math.max(0.0f, skyLight - client.world.getAmbientDarkness()) / 15.0f;
+            float blockFactor = blockLight / 15.0f;
+            float lightMult = MathHelper.clamp(Math.max(skyFactor, blockFactor), 0.18f, 1.0f);
+
+            int baseColor = scaleRgb(COLOR[i], lightMult);
+            int highlightColor = scaleRgb(ColorUtil.lerp(COLOR[i], 0xFFFFE4B5, 0.22f), lightMult);
             int edge = ColorUtil.withAlpha(baseColor, alpha * 0.90f);
-            int center = ColorUtil.withAlpha(ColorUtil.lerp(baseColor, 0xFFFFE4B5, 0.22f), alpha * 0.94f);
+            int center = ColorUtil.withAlpha(highlightColor, alpha * 0.94f);
             batch3D.drawBillboardLeaf(
                     POS_X[i], POS_Y[i], POS_Z[i],
                     SIZE[i], ROT[i],
@@ -295,6 +308,14 @@ public final class AtmosphereRenderer {
                     center, edge, BlendMode.ALPHA
             );
         }
+    }
+
+    private static int scaleRgb(int argb, float factor) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = Math.min(255, Math.round(((argb >>> 16) & 0xFF) * factor));
+        int g = Math.min(255, Math.round(((argb >>> 8) & 0xFF) * factor));
+        int b = Math.min(255, Math.round((argb & 0xFF) * factor));
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     private static void clearParticles() {

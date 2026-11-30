@@ -2,8 +2,10 @@ package me.itzmr.nebulavisuals.render.engine2d.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ClientTheme;
 import me.itzmr.nebulavisuals.config.ConfigManager;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.*;
 import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -116,6 +118,8 @@ public class ClickGuiScreen extends NebulaScreen {
     private float modeDropdownAnim = 0.0f;
     private boolean settingsLangDropdownOpen = false;
     private float settingsLangDropdownAnim = 0.0f;
+    private boolean settingsThemeDropdownOpen = false;
+    private float settingsThemeDropdownAnim = 0.0f;
     private final Map<ModeSetting, Float> modeChevronAnims = new IdentityHashMap<>();
     private final Map<String, Float> dropdownRowHovers = new java.util.HashMap<>();
     private KawaseBlur frameBlur = null;
@@ -227,11 +231,14 @@ public class ClickGuiScreen extends NebulaScreen {
         modeDropdownAnim = 0.0f;
         settingsLangDropdownOpen = false;
         settingsLangDropdownAnim = 0.0f;
+        settingsThemeDropdownOpen = false;
+        settingsThemeDropdownAnim = 0.0f;
     }
 
     private void closeDropdown() {
         openModeDropdown = null;
         settingsLangDropdownOpen = false;
+        settingsThemeDropdownOpen = false;
     }
 
     /**
@@ -342,7 +349,7 @@ public class ClickGuiScreen extends NebulaScreen {
                     }
                     float uiOpacity = ClientSettings.getUiOpacity();
                     batch.drawRect(0.0f, 0.0f, canvasWidth, canvasHeight,
-                            ColorUtil.argb((int) (40.0f * progress * Math.clamp(0.4f + 0.6f * blurFade * uiOpacity, 0.35f, 1.0f)), 6, 8, 12));
+                            ThemeManager.worldOverlayBg(progress * Math.clamp(0.4f + 0.6f * blurFade * uiOpacity, 0.35f, 1.0f)));
 
                     renderGlassWindow(batch, blur, deepBlurredTex, blurFade, vMouseX, vMouseY, scale, progress);
                 }
@@ -364,6 +371,7 @@ public class ClickGuiScreen extends NebulaScreen {
             lastModeDropdown = null;
         }
         settingsLangDropdownAnim = AnimationEngine.expLerp(settingsLangDropdownAnim, settingsLangDropdownOpen ? 1.0f : 0.0f, 18.0f, dt);
+        settingsThemeDropdownAnim = AnimationEngine.expLerp(settingsThemeDropdownAnim, settingsThemeDropdownOpen ? 1.0f : 0.0f, 18.0f, dt);
         for (VisualModule m : ModuleManager.getModules()) {
             for (Setting<?> s : m.getSettings()) {
                 if (s instanceof ModeSetting ms) {
@@ -406,12 +414,12 @@ public class ClickGuiScreen extends NebulaScreen {
     }
 
     private float computeWinWidth() {
-        float pad = canvasWidth < 400.0f ? 20.0f : 48.0f;
+        float pad = canvasWidth < 700.0f ? 28.0f : 48.0f;
         return Math.min(MAX_WIN_WIDTH, Math.max(260.0f, canvasWidth - pad));
     }
 
     private float computeWinHeight() {
-        float pad = canvasHeight < 320.0f ? 20.0f : 48.0f;
+        float pad = canvasHeight < 500.0f ? 28.0f : 48.0f;
         return Math.min(MAX_WIN_HEIGHT, Math.max(240.0f, canvasHeight - pad));
     }
 
@@ -505,7 +513,7 @@ public class ClickGuiScreen extends NebulaScreen {
         float uiOpacity = ClientSettings.getUiOpacity();
 
         // 1. Внешняя мягкая тень строго по периметру окна (внутри окна 0% через SDF)
-        batch.drawShadow(sx, sy, sw, sh, WIN_RADIUS * scale, 32.0f * scale, ColorUtil.argb((int) (135 * alpha), 0, 0, 0));
+        batch.drawShadow(sx, sy, sw, sh, WIN_RADIUS * scale, 32.0f * scale, ThemeManager.shadowColor(135, alpha));
 
         // 2. Размытие игрового мира строго внутри скругленного окна (эффект матового стекла)
         if (blurredTex != 0 && blurFade > 0.001f) {
@@ -520,27 +528,27 @@ public class ClickGuiScreen extends NebulaScreen {
             );
         }
 
-        // 3. Основная темная космическая подложка (прозрачность зависит от UI Opacity)
+        // 3. Основная подложка окна (прозрачность зависит от UI Opacity и текущей темы)
         float splitX = scaleX(winX + sideW, cx, scale);
         float rightW = (winW - sideW) * scale;
         batch.drawGradientRoundedRect(
                 splitX, sy, rightW, sh,
                 0.0f, WIN_RADIUS * scale, WIN_RADIUS * scale, 0.0f,
-                ColorUtil.argb((int) (200.0f * uiOpacity * alpha), 15, 18, 23),
-                ColorUtil.argb((int) (206.0f * uiOpacity * alpha), 13, 15, 18),
-                ColorUtil.argb((int) (214.0f * uiOpacity * alpha), 11, 13, 16),
-                ColorUtil.argb((int) (206.0f * uiOpacity * alpha), 13, 15, 18)
+                ThemeManager.clickGuiWindowCorner(0, uiOpacity, alpha),
+                ThemeManager.clickGuiWindowCorner(1, uiOpacity, alpha),
+                ThemeManager.clickGuiWindowCorner(2, uiOpacity, alpha),
+                ThemeManager.clickGuiWindowCorner(3, uiOpacity, alpha)
         );
 
-        // 4. Левый сайдбар (#0A0B0E под UI Opacity) + 1px вертикальный разделитель
+        // 4. Левый сайдбар + 1px вертикальный разделитель
         renderSidebar(batch, winX, winY, winH, sideW, cx, cy, scale, alpha, uiOpacity, mx, my);
 
-        // Внешний тонкий полупрозрачный бордер 1px (#3A3E4A) поверх всего окна
+        // Внешний тонкий полупрозрачный бордер 1px поверх всего окна
         batch.drawOutlineRoundedRect(
                 sx, sy, sw, sh,
                 WIN_RADIUS * scale,
                 1.0f * scale,
-                ColorUtil.argb((int) (135 * alpha), 58, 62, 74)
+                ThemeManager.windowBorder(alpha)
         );
 
         // 5. Правая контент-зона с логотипом планеты в правом нижнем углу
@@ -552,14 +560,14 @@ public class ClickGuiScreen extends NebulaScreen {
         float sideX = winX;
         float sideY = winY;
 
-        // Подложка сайдбара #0A0B0E (alpha под UI Opacity)
+        // Подложка сайдбара (alpha под UI Opacity и текущая тема)
         batch.drawRoundedRect(
                 scaleX(sideX, cx, scale),
                 scaleY(sideY, cy, scale),
                 sideW * scale,
                 winH * scale,
                 WIN_RADIUS * scale, 0.0f, 0.0f, WIN_RADIUS * scale,
-                ColorUtil.argb((int) (180.0f * uiOpacity * alpha), 10, 11, 14)
+                ThemeManager.clickGuiSidebarBg(uiOpacity, alpha)
         );
 
         // Вертикальный 1px разделитель между сайдбаром и контентом
@@ -568,7 +576,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleY(winY + 12.0f, cy, scale),
                 1.0f * scale,
                 (winH - 24.0f) * scale,
-                ColorUtil.argb((int) (24 * alpha), 255, 255, 255)
+                ThemeManager.dividerColor(alpha)
         );
 
         SidebarLayout layout = computeSidebarLayout(winX, winY, winH, sideW);
@@ -584,7 +592,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(layout.cardX + 14.0f, cx, scale),
                 scaleY(layout.brandY + layout.brandH * 0.22f, cy, scale),
                 titleFontSize * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
         FontRenderer.drawText(
                 batch,
@@ -592,7 +600,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(layout.cardX + 14.0f, cx, scale),
                 scaleY(layout.brandY + layout.brandH * 0.58f, cy, scale),
                 subFontSize * scale,
-                ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                ThemeManager.textMuted(alpha)
         );
 
         // Блок 2: Верхний контейнер ("Visuals", "HUD", "Utilities", "Fun")
@@ -623,9 +631,9 @@ public class ClickGuiScreen extends NebulaScreen {
                 w * scale,
                 h * scale,
                 radius * scale,
-                ColorUtil.argb((int) (12.0f * uiOpacity * alpha), 255, 255, 255),
+                ThemeManager.glassSectionBg(uiOpacity, alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (16 * alpha), 255, 255, 255)
+                ThemeManager.subtleBorder(0.78f * alpha)
         );
     }
 
@@ -643,11 +651,8 @@ public class ClickGuiScreen extends NebulaScreen {
         int accent = ClientSettings.getAccentColor();
         int accentHover = ClientSettings.getAccentHoverColor();
 
-        // Неактивные: rgba(255,255,255,0.03) -> hover rgba(255,255,255,0.08); активная: динамический акцент + 1.5px рамка
-        int idleFill = ColorUtil.argb((int) (8 * alpha), 255, 255, 255);
-        int hoverFill = ColorUtil.argb((int) (21 * alpha), 255, 255, 255);
-        int neutralFill = ColorUtil.lerp(idleFill, hoverFill, hAnim);
-        int activeFill = ColorUtil.withAlpha(accent, ((32.0f + 12.0f * hAnim) / 255.0f) * alpha);
+        int neutralFill = ThemeManager.sidebarTabNeutralFill(hAnim, alpha);
+        int activeFill = ColorUtil.withAlpha(accent, ((ThemeManager.isLight() ? 40.0f : 32.0f) + 12.0f * hAnim) / 255.0f * alpha);
         int fillColor = ColorUtil.lerp(neutralFill, activeFill, aAnim);
 
         float sx = scaleX(x, cx, scale);
@@ -660,11 +665,11 @@ public class ClickGuiScreen extends NebulaScreen {
         }
 
         int inactiveColor = ColorUtil.lerp(
-                ColorUtil.withAlpha(0xFF9CA3AF, alpha),
-                ColorUtil.withAlpha(TEXT_WHITE, alpha),
+                ThemeManager.textMuted(alpha),
+                ThemeManager.textPrimary(alpha),
                 hAnim
         );
-        int activeColor = ColorUtil.withAlpha(ColorUtil.lerp(TEXT_WHITE, accentHover, 0.55f), alpha);
+        int activeColor = ThemeManager.accentActiveText(accentHover, alpha);
         int contentColor = ColorUtil.lerp(inactiveColor, activeColor, aAnim);
 
         float padLeft = w < 125.0f ? 10.0f : 14.0f;
@@ -708,14 +713,14 @@ public class ClickGuiScreen extends NebulaScreen {
         float sw = zoneW * scale;
         float sh = zoneH * scale;
 
-        // Внутренняя стеклянная подложка контент-зоны (как в Figma, прозрачность под UI Opacity)
+        // Внутренняя стеклянная подложка контент-зоны (прозрачность под UI Opacity и тема)
         float uiOpacity = ClientSettings.getUiOpacity();
         batch.drawRoundedRectWithOutline(
                 sx, sy, sw, sh,
                 panelRadius * scale,
-                ColorUtil.argb((int) (68.0f * uiOpacity * alpha), 6, 7, 10),
+                ThemeManager.clickGuiContentBg(uiOpacity, alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (14 * alpha), 255, 255, 255)
+                ThemeManager.subtleBorder(0.75f * alpha)
         );
 
         // Scissor-клиппинг для скроллируемого содержимого и подложки About
@@ -792,7 +797,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(textX, cx, scale),
                 scaleY(topY, cy, scale),
                 subSize * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
 
         FontRenderer.drawText(
@@ -801,7 +806,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(textX, cx, scale),
                 scaleY(topY + 20.0f, cy, scale),
                 titleSize * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
 
         float infoY = topY + (compact ? 58.0f : 86.0f);
@@ -811,7 +816,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(textX, cx, scale),
                 scaleY(infoY, cy, scale),
                 subSize * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
 
         FontRenderer.drawText(
@@ -820,7 +825,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(textX, cx, scale),
                 scaleY(infoY + (compact ? 18.0f : 22.0f), cy, scale),
                 subSize * scale,
-                ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                ThemeManager.textMuted(alpha)
         );
 
         FontRenderer.drawText(
@@ -829,7 +834,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(textX, cx, scale),
                 scaleY(infoY + (compact ? 36.0f : 44.0f), cy, scale),
                 subSize * scale,
-                ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                ThemeManager.textMuted(alpha)
         );
 
         // Кликабельные ссылки: Project Website и Source Code с акцентным подчёркиванием
@@ -860,7 +865,7 @@ public class ClickGuiScreen extends NebulaScreen {
                     scaleX(fbX, cx, scale),
                     scaleY(fbY + 1.0f, cy, scale),
                     10.5f * scale,
-                    ColorUtil.withAlpha(accentHover, 0.72f * fbAlpha)
+                    ThemeManager.accentForText(accentHover, 0.78f * fbAlpha)
             );
         }
     }
@@ -869,19 +874,24 @@ public class ClickGuiScreen extends NebulaScreen {
                                  float hoverAnim, float cx, float cy, float scale, float alpha,
                                  int accent, int accentHover) {
         int linkColor = ColorUtil.lerp(
-                ColorUtil.withAlpha(accent, alpha),
-                ColorUtil.withAlpha(accentHover, alpha),
+                ThemeManager.accentForText(accent, alpha),
+                ThemeManager.accentForText(accentHover, alpha),
                 hoverAnim
         );
         float scaledX = scaleX(x, cx, scale);
         float scaledY = scaleY(y, cy, scale);
-        FontRenderer.drawText(batch, text, scaledX, scaledY, fontSize * scale, linkColor);
+        float pxStep = 1.0f / Math.max(1.0f, uiScale);
+        float snappedTextY = Math.round(scaledY / pxStep) * pxStep;
+        FontRenderer.drawText(batch, text, scaledX, snappedTextY, fontSize * scale, linkColor);
         float scaledW = FontRenderer.getWidth(text, fontSize * scale);
+        float baselineOffset = Math.round((fontSize * 1.2f + 1.0f) * scale / pxStep) * pxStep;
+        float lineY = snappedTextY + baselineOffset;
+        float lineH = Math.max(pxStep, Math.round(1.0f * scale / pxStep) * pxStep);
         batch.drawRect(
                 scaledX,
-                scaledY + 17.5f * scale,
+                lineY,
                 scaledW,
-                1.0f * scale,
+                lineH,
                 linkColor
         );
     }
@@ -970,7 +980,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.x, cx, scale),
                 scaleY(g.y, cy, scale),
                 22.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
 
         String dirHint = FontRenderer.getDefaultFont() != null
@@ -982,7 +992,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.x, cx, scale),
                 scaleY(g.y + 26.0f, cy, scale),
                 11.0f * scale,
-                ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                ThemeManager.textMuted(alpha)
         );
 
         // Чекбокс Auto-save для текущего активного конфига
@@ -990,10 +1000,10 @@ public class ClickGuiScreen extends NebulaScreen {
         boolean autoSaveHovered = isInside(mx, my, g.autoSaveX, g.autoSaveY, g.autoSaveW, g.autoSaveH);
         int asBg = autoSaveOn
                 ? ColorUtil.withAlpha(accent, (autoSaveHovered ? 0.28f : 0.18f) * alpha)
-                : ColorUtil.argb((int) ((autoSaveHovered ? 22 : 12) * alpha), 255, 255, 255);
+                : ThemeManager.controlFill(autoSaveHovered ? 1.0f : 0.0f, alpha);
         int asBorder = autoSaveOn
                 ? ColorUtil.withAlpha(accent, (autoSaveHovered ? 0.95f : 0.72f) * alpha)
-                : ColorUtil.argb((int) ((autoSaveHovered ? 52 : 30) * alpha), 255, 255, 255);
+                : (autoSaveHovered ? ColorUtil.withAlpha(accent, 0.55f * alpha) : ThemeManager.subtleBorder(alpha));
         batch.drawRoundedRectWithOutline(
                 scaleX(g.autoSaveX, cx, scale),
                 scaleY(g.autoSaveY, cy, scale),
@@ -1009,10 +1019,10 @@ public class ClickGuiScreen extends NebulaScreen {
         float cbY = g.autoSaveY + (g.autoSaveH - cbSize) * 0.5f;
         int cbFill = autoSaveOn
                 ? ColorUtil.withAlpha(accent, 0.95f * alpha)
-                : ColorUtil.argb((int) (18 * alpha), 255, 255, 255);
+                : ThemeManager.controlFill(0.0f, alpha);
         int cbBorder = autoSaveOn
                 ? ColorUtil.withAlpha(accent, alpha)
-                : ColorUtil.argb((int) (75 * alpha), 255, 255, 255);
+                : ThemeManager.subtleBorder(1.4f * alpha);
         batch.drawRoundedRectWithOutline(
                 scaleX(cbX, cx, scale),
                 scaleY(cbY, cy, scale),
@@ -1039,15 +1049,17 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(cbX + cbSize + 7.0f, cx, scale),
                 scaleY(g.autoSaveY + (g.autoSaveH - FontRenderer.getHeight(11.5f)) * 0.5f, cy, scale),
                 11.5f * scale,
-                ColorUtil.withAlpha(autoSaveOn ? TEXT_WHITE : TEXT_SECONDARY, alpha)
+                autoSaveOn ? ThemeManager.textPrimary(alpha) : ThemeManager.textSecondary(alpha)
         );
 
         // 1. Поле ввода имени нового конфига
         boolean inputHovered = isInside(mx, my, g.inputX, g.inputY, g.inputW, g.actionH);
-        int inputBg = ColorUtil.argb((int) ((configInputFocused ? 22.0f : (inputHovered ? 16.0f : 11.0f)) * uiOpacity * alpha), 255, 255, 255);
+        int inputBg = ThemeManager.isLight()
+                ? ThemeManager.inputBg(uiOpacity, alpha)
+                : ColorUtil.argb((int) ((configInputFocused ? 22.0f : (inputHovered ? 16.0f : 11.0f)) * uiOpacity * alpha), 255, 255, 255);
         int inputOutline = configInputFocused
                 ? ColorUtil.withAlpha(accent, 0.90f * alpha)
-                : ColorUtil.argb((int) ((inputHovered ? 38 : 22) * alpha), 255, 255, 255);
+                : (inputHovered ? ColorUtil.withAlpha(accent, 0.50f * alpha) : ThemeManager.subtleBorder(alpha));
         batch.drawRoundedRectWithOutline(
                 scaleX(g.inputX, cx, scale),
                 scaleY(g.inputY, cy, scale),
@@ -1066,20 +1078,23 @@ public class ClickGuiScreen extends NebulaScreen {
         String trimmedInput = FontRenderer.getDefaultFont() != null
                 ? FontRenderer.getDefaultFont().trimToWidth(displayInput, g.inputW - 20.0f, 12.0f, true)
                 : displayInput;
-        int inputTextCol = (newConfigName.isEmpty() && !configInputFocused) ? TEXT_MUTED : TEXT_WHITE;
+        int inputTextCol = (newConfigName.isEmpty() && !configInputFocused)
+                ? ThemeManager.textMuted(alpha)
+                : ThemeManager.textPrimary(alpha);
         FontRenderer.drawText(
                 batch,
                 trimmedInput,
                 scaleX(g.inputX + 12.0f, cx, scale),
                 scaleY(g.inputY + 9.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(inputTextCol, alpha)
+                inputTextCol
         );
 
         // 2. Кнопка Create (0xE145)
         boolean createHovered = isInside(mx, my, g.createX, g.inputY, g.createW, g.actionH);
-        int createBg = ColorUtil.withAlpha(accent, (createHovered ? 0.36f : 0.24f) * alpha);
+        int createBg = ColorUtil.withAlpha(accent, (createHovered ? 0.34f : 0.22f) * alpha);
         int createOutline = ColorUtil.withAlpha(accent, (createHovered ? 0.96f : 0.72f) * alpha);
+        int createFg = ThemeManager.isLight() ? ThemeManager.accentForText(accent, alpha) : ColorUtil.withAlpha(TEXT_WHITE, alpha);
         batch.drawRoundedRectWithOutline(
                 scaleX(g.createX, cx, scale),
                 scaleY(g.inputY, cy, scale),
@@ -1096,7 +1111,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.createX + 18.0f, cx, scale),
                 scaleY(g.inputY + g.actionH * 0.5f, cy, scale),
                 13.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                createFg
         );
         FontRenderer.drawText(
                 batch,
@@ -1104,7 +1119,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.createX + 32.0f, cx, scale),
                 scaleY(g.inputY + 9.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                createFg
         );
 
         // 3. Кнопки Open Folder (0xE2C7) и Refresh (0xE5D5)
@@ -1140,15 +1155,13 @@ public class ClickGuiScreen extends NebulaScreen {
             boolean hovered = mx >= g.x && mx <= g.x + g.w && my >= curY && my <= curY + cardH
                     && my >= g.listY && my <= g.listY + g.listH;
 
+            int baseCardBg = ThemeManager.moduleCardBg(hovered ? 1.0f : 0.0f, uiOpacity, alpha);
             int cardBg = isActive
-                    ? ColorUtil.lerp(
-                            ColorUtil.argb((int) (14.0f * uiOpacity * alpha), 255, 255, 255),
-                            ColorUtil.withAlpha(accent, 0.14f * alpha),
-                            0.65f)
-                    : ColorUtil.argb((int) ((hovered ? 18.0f : 10.0f) * uiOpacity * alpha), 255, 255, 255);
+                    ? ColorUtil.lerp(baseCardBg, ColorUtil.withAlpha(accent, 0.16f * alpha), 0.70f)
+                    : baseCardBg;
             int cardBorder = isActive
                     ? ColorUtil.withAlpha(accent, 0.90f * alpha)
-                    : ColorUtil.argb((int) ((hovered ? 32 : 18) * alpha), 255, 255, 255);
+                    : (hovered ? ColorUtil.withAlpha(accent, 0.45f * alpha) : ThemeManager.subtleBorder(alpha));
 
             batch.drawRoundedRectWithOutline(
                     scaleX(g.x, cx, scale),
@@ -1191,7 +1204,7 @@ public class ClickGuiScreen extends NebulaScreen {
                         editW * scale,
                         30.0f * scale,
                         8.0f * scale,
-                        ColorUtil.argb((int) (26 * alpha), 255, 255, 255),
+                        ThemeManager.inputBg(uiOpacity, alpha),
                         1.0f * scale,
                         ColorUtil.withAlpha(accent, 0.92f * alpha)
                 );
@@ -1205,7 +1218,7 @@ public class ClickGuiScreen extends NebulaScreen {
                         scaleX(g.x + 22.0f, cx, scale),
                         scaleY(curY + 19.0f, cy, scale),
                         13.0f * scale,
-                        ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                        ThemeManager.textPrimary(alpha)
                 );
             } else {
                 String badgeText = isActive
@@ -1228,7 +1241,7 @@ public class ClickGuiScreen extends NebulaScreen {
                         scaleX(nameX, cx, scale),
                         scaleY(curY + 18.0f, cy, scale),
                         14.0f * scale,
-                        isActive ? ColorUtil.withAlpha(TEXT_WHITE, alpha) : ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                        isActive ? ThemeManager.textPrimary(alpha) : ThemeManager.textSecondary(alpha)
                 );
 
                 if (!badgeText.isEmpty()) {
@@ -1238,11 +1251,11 @@ public class ClickGuiScreen extends NebulaScreen {
                     float badgeH = 18.0f;
                     float badgeY = curY + 17.0f;
                     int badgeFill = isActive
-                            ? ColorUtil.withAlpha(accent, 0.28f * alpha)
-                            : ColorUtil.argb((int) (20 * alpha), 255, 255, 255);
+                            ? ColorUtil.withAlpha(accent, (ThemeManager.isLight() ? 0.18f : 0.28f) * alpha)
+                            : ThemeManager.controlFill(0.0f, alpha);
                     int badgeBorder = isActive
                             ? ColorUtil.withAlpha(accent, 0.85f * alpha)
-                            : ColorUtil.argb((int) (36 * alpha), 255, 255, 255);
+                            : ThemeManager.subtleBorder(alpha);
                     batch.drawRoundedRectWithOutline(
                             scaleX(badgeX, cx, scale),
                             scaleY(badgeY, cy, scale),
@@ -1259,7 +1272,7 @@ public class ClickGuiScreen extends NebulaScreen {
                             scaleX(badgeX + badgeW * 0.5f, cx, scale),
                             scaleY(badgeY + 3.5f, cy, scale),
                             10.5f * scale,
-                            ColorUtil.withAlpha(isActive ? accentHover : TEXT_SECONDARY, alpha)
+                            isActive ? ThemeManager.accentForText(accentHover, alpha) : ThemeManager.textSecondary(alpha)
                     );
                 }
             }
@@ -1293,7 +1306,7 @@ public class ClickGuiScreen extends NebulaScreen {
                     scaleX(g.x, cx, scale),
                     scaleY(zoneY + zoneH - 22.0f, cy, scale),
                     11.5f * scale,
-                    ColorUtil.withAlpha(accentHover, 0.88f * stAlpha)
+                    ThemeManager.accentForText(accentHover, 0.88f * stAlpha)
             );
         }
     }
@@ -1364,7 +1377,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 zoneW * scale,
                 zoneH * scale,
                 panelRadius * scale,
-                ColorUtil.argb((int) (145.0f * modalAlpha), 5, 7, 11)
+                ThemeManager.modalScrim(modalAlpha)
         );
 
         ConfirmModalGeometry m = computeConfirmModalGeometry(zoneX, zoneY, zoneW, zoneH);
@@ -1378,7 +1391,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 m.boxH * scale,
                 16.0f * scale,
                 18.0f * scale,
-                ColorUtil.argb((int) (140.0f * modalAlpha), 0, 0, 0)
+                ThemeManager.shadowColor(140, modalAlpha)
         );
         batch.drawRoundedRectWithOutline(
                 scaleX(m.boxX, cx, scale),
@@ -1386,7 +1399,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 m.boxW * scale,
                 m.boxH * scale,
                 16.0f * scale,
-                ColorUtil.argb((int) (Math.clamp(228.0f * uiOpacity + 24.0f, 180.0f, 248.0f) * modalAlpha), 14, 17, 23),
+                ThemeManager.modalBg(uiOpacity, modalAlpha),
                 1.0f * scale,
                 ColorUtil.withAlpha(accent, 0.78f * modalAlpha)
         );
@@ -1405,14 +1418,14 @@ public class ClickGuiScreen extends NebulaScreen {
                     scaleX(m.boxX + m.boxW * 0.5f, cx, scale),
                     scaleY(curTextY, cy, scale),
                     textSize * scale,
-                    ColorUtil.withAlpha(TEXT_WHITE, modalAlpha)
+                    ThemeManager.textPrimary(modalAlpha)
             );
             curTextY += lineH;
         }
 
         boolean yesHover = isInside(mx, my, m.yesX, m.btnY, m.btnW, m.btnH);
-        int yesFill = ColorUtil.withAlpha(accent, (yesHover ? 0.96f : 0.82f) * modalAlpha);
-        int yesStroke = ColorUtil.argb((int) ((yesHover ? 200 : 120) * modalAlpha), 255, 255, 255);
+        int yesFill = ColorUtil.withAlpha(accent, (yesHover ? 0.96f : 0.84f) * modalAlpha);
+        int yesStroke = ColorUtil.withAlpha(accent, (yesHover ? 0.98f : 0.78f) * modalAlpha);
         batch.drawRoundedRectWithOutline(
                 scaleX(m.yesX, cx, scale),
                 scaleY(m.btnY, cy, scale),
@@ -1435,8 +1448,8 @@ public class ClickGuiScreen extends NebulaScreen {
         );
 
         boolean noHover = isInside(mx, my, m.noX, m.btnY, m.btnW, m.btnH);
-        int noFill = ColorUtil.argb((int) ((noHover ? 34 : 18) * modalAlpha), 255, 255, 255);
-        int noStroke = ColorUtil.argb((int) ((noHover ? 85 : 42) * modalAlpha), 255, 255, 255);
+        int noFill = ThemeManager.capsuleBg(true, noHover ? 1.0f : 0.0f, modalAlpha);
+        int noStroke = ThemeManager.capsuleBorder(true, noHover ? 1.0f : 0.0f, accent, modalAlpha);
         batch.drawRoundedRectWithOutline(
                 scaleX(m.noX, cx, scale),
                 scaleY(m.btnY, cy, scale),
@@ -1453,7 +1466,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(m.noX + m.btnW * 0.5f, cx, scale),
                 scaleY(btnTextY, cy, scale),
                 btnTextSize * scale,
-                ColorUtil.withAlpha(noHover ? TEXT_WHITE : TEXT_SECONDARY, modalAlpha)
+                noHover ? ThemeManager.textPrimary(modalAlpha) : ThemeManager.textSecondary(modalAlpha)
         );
     }
 
@@ -1461,11 +1474,11 @@ public class ClickGuiScreen extends NebulaScreen {
                                      boolean hovered, boolean active, float cx, float cy, float scale, float alpha,
                                      float uiOpacity, int tintColor) {
         int bg = (hovered || active)
-                ? ColorUtil.withAlpha(tintColor, (active ? 0.30f : 0.22f) * alpha)
-                : ColorUtil.argb((int) (14.0f * uiOpacity * alpha), 255, 255, 255);
+                ? ColorUtil.withAlpha(tintColor, (active ? (ThemeManager.isLight() ? 0.22f : 0.30f) : (ThemeManager.isLight() ? 0.16f : 0.22f)) * alpha)
+                : ThemeManager.controlFill(0.0f, alpha);
         int border = (hovered || active)
                 ? ColorUtil.withAlpha(tintColor, 0.86f * alpha)
-                : ColorUtil.argb((int) (26 * alpha), 255, 255, 255);
+                : ThemeManager.subtleBorder(alpha);
         batch.drawRoundedRectWithOutline(
                 scaleX(x, cx, scale),
                 scaleY(y, cy, scale),
@@ -1476,13 +1489,16 @@ public class ClickGuiScreen extends NebulaScreen {
                 1.0f * scale,
                 border
         );
+        int iconFg = (hovered || active)
+                ? (ThemeManager.isLight() ? ThemeManager.accentForText(tintColor, alpha) : ColorUtil.withAlpha(TEXT_WHITE, alpha))
+                : ThemeManager.textSecondary(alpha);
         IconAtlas.drawIcon(
                 batch,
                 icon,
                 scaleX(x + w * 0.5f, cx, scale),
                 scaleY(y + h * 0.5f, cy, scale),
                 13.0f * scale,
-                ColorUtil.withAlpha((hovered || active) ? TEXT_WHITE : TEXT_SECONDARY, alpha)
+                iconFg
         );
     }
 
@@ -1494,6 +1510,7 @@ public class ClickGuiScreen extends NebulaScreen {
             float hueX, float hueY, float hueW, float hueH,
             float satSliderY, float briSliderY,
             float motionCardY, float motionCardH, float slidersStartY,
+            float themeCardY, float themeCardH,
             float langCardY, float langCardH
     ) {}
 
@@ -1507,6 +1524,11 @@ public class ClickGuiScreen extends NebulaScreen {
             boolean openUpward,
             List<DropdownEntry> entries
     ) {}
+
+    private static final List<DropdownEntry> THEME_DROPDOWN_ENTRIES = List.of(
+            new DropdownEntry("Dark", false),
+            new DropdownEntry("Light", false)
+    );
 
     private static final List<DropdownEntry> LANGUAGE_DROPDOWN_ENTRIES = List.of(
             new DropdownEntry("English", false),
@@ -1532,6 +1554,15 @@ public class ClickGuiScreen extends NebulaScreen {
             entries.add(new DropdownEntry(mode, false));
         }
         return entries;
+    }
+
+    private TriggerBoxBounds computeThemeDropdownTriggerBounds(SettingsGeometry g) {
+        String currentLabel = ThemeManager.getTheme().displayName;
+        float btnW = Math.max(108.0f, FontRenderer.getWidth(currentLabel, 11.2f) + 32.0f);
+        float btnH = 24.0f;
+        float btnX = g.listX + g.listW - 14.0f - btnW;
+        float btnY = g.themeCardY + (g.themeCardH - btnH) * 0.5f;
+        return new TriggerBoxBounds(btnX, btnY, btnW, btnH);
     }
 
     private TriggerBoxBounds computeLangDropdownTriggerBounds(SettingsGeometry g) {
@@ -1621,7 +1652,10 @@ public class ClickGuiScreen extends NebulaScreen {
         float slidersStartY = motionCardY + 38.0f;
         float motionCardH = 38.0f + 42.0f * 4.0f + 8.0f;
 
-        float langCardY = motionCardY + motionCardH + 10.0f;
+        float themeCardY = motionCardY + motionCardH + 10.0f;
+        float themeCardH = 44.0f;
+
+        float langCardY = themeCardY + themeCardH + 10.0f;
         float langCardH = 44.0f;
 
         return new SettingsGeometry(
@@ -1632,6 +1666,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 hueX, hueY, hueW, hueH,
                 satSliderY, briSliderY,
                 motionCardY, motionCardH, slidersStartY,
+                themeCardY, themeCardH,
                 langCardY, langCardH
         );
     }
@@ -1647,18 +1682,18 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(headerX, cx, scale),
                 scaleY(headerY, cy, scale),
                 22.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
         batch.drawRect(
                 scaleX(headerX, cx, scale),
                 scaleY(headerY + 34.0f, cy, scale),
                 (zoneW - 48.0f) * scale,
                 1.0f * scale,
-                ColorUtil.argb((int) (18 * alpha), 255, 255, 255)
+                ThemeManager.dividerColor(alpha)
         );
 
         SettingsGeometry g = computeSettingsGeometry(zoneX, zoneY, zoneW, zoneH);
-        float totalH = g.accentCardH + 10.0f + g.motionCardH + 10.0f + g.langCardH + 10.0f;
+        float totalH = g.accentCardH + 10.0f + g.motionCardH + 10.0f + g.themeCardH + 10.0f + g.langCardH + 10.0f;
         maxScroll = Math.max(0.0f, totalH - g.listH);
         clampScrollBounds();
 
@@ -1673,8 +1708,8 @@ public class ClickGuiScreen extends NebulaScreen {
 
         int accent = ClientSettings.getAccentColor();
         float uiOpacity = ClientSettings.getUiOpacity();
-        int cardBg = ColorUtil.argb((int) (12.0f * uiOpacity * alpha), 255, 255, 255);
-        int cardBorder = ColorUtil.argb((int) (20 * alpha), 255, 255, 255);
+        int cardBg = ThemeManager.glassSectionBg(uiOpacity, alpha);
+        int cardBorder = ThemeManager.subtleBorder(alpha);
 
         // Карточка 1: Компактный однострочный Accent Color + выпадающая палитра
         batch.drawRoundedRectWithOutline(
@@ -1694,7 +1729,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.listX + 16.0f, cx, scale),
                 scaleY(g.accentCardY + 15.0f, cy, scale),
                 14.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
 
         // Пресеты цвета Nebula в одной строке справа
@@ -1703,8 +1738,8 @@ public class ClickGuiScreen extends NebulaScreen {
             boolean selected = (accent & 0x00FFFFFF) == (preset.argb() & 0x00FFFFFF);
             boolean hovered = isInside(mx, my, curPresetX, g.presetsY, g.swatchSize, g.swatchSize);
             int swBorder = selected
-                    ? ColorUtil.withAlpha(TEXT_WHITE, alpha)
-                    : (hovered ? ColorUtil.argb((int) (145 * alpha), 255, 255, 255) : ColorUtil.argb((int) (35 * alpha), 255, 255, 255));
+                    ? ThemeManager.textPrimary(alpha)
+                    : (hovered ? ThemeManager.textSecondary(alpha) : ThemeManager.subtleBorder(alpha));
             batch.drawRoundedRectWithOutline(
                     scaleX(curPresetX, cx, scale),
                     scaleY(g.presetsY, cy, scale),
@@ -1727,13 +1762,13 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.customX - hexW - 8.0f, cx, scale),
                 scaleY(g.accentCardY + 16.0f, cy, scale),
                 11.0f * scale,
-                ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                ThemeManager.textMuted(alpha)
         );
 
         boolean customHover = isInside(mx, my, g.customX, g.customY, g.customW, g.customH);
         int customBorder = accentPickerExpanded || customHover
-                ? ColorUtil.withAlpha(TEXT_WHITE, alpha)
-                : ColorUtil.argb((int) (75 * alpha), 255, 255, 255);
+                ? ThemeManager.textPrimary(alpha)
+                : ThemeManager.subtleBorder(1.4f * alpha);
         batch.drawRoundedRectWithOutline(
                 scaleX(g.customX, cx, scale),
                 scaleY(g.customY, cy, scale),
@@ -1769,7 +1804,7 @@ public class ClickGuiScreen extends NebulaScreen {
                     scaleY(drawerY, cy, scale),
                     (g.listW - 28.0f) * scale,
                     1.0f * scale,
-                    ColorUtil.argb((int) (16 * alpha * accentPickerAnim), 255, 255, 255)
+                    ThemeManager.dividerColor(alpha * accentPickerAnim)
             );
 
             batch.beginScissor(
@@ -1811,7 +1846,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.listX + 16.0f, cx, scale),
                 scaleY(g.motionCardY + 12.0f, cy, scale),
                 14.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
 
         float curSetY = g.slidersStartY;
@@ -1826,7 +1861,38 @@ public class ClickGuiScreen extends NebulaScreen {
             curSetY += 42.0f;
         }
 
-        // Карточка 3: Язык интерфейса (Русский / English)
+        // Карточка 3: Тема интерфейса (Dark / Light)
+        batch.drawRoundedRectWithOutline(
+                scaleX(g.listX, cx, scale),
+                scaleY(g.themeCardY, cy, scale),
+                g.listW * scale,
+                g.themeCardH * scale,
+                14.0f * scale,
+                cardBg,
+                1.0f * scale,
+                cardBorder
+        );
+        FontRenderer.drawText(
+                batch,
+                LocalizationManager.tr("settings.theme"),
+                scaleX(g.listX + 16.0f, cx, scale),
+                scaleY(g.themeCardY + 15.0f, cy, scale),
+                14.0f * scale,
+                ThemeManager.textPrimary(alpha)
+        );
+
+        TriggerBoxBounds themeBtn = computeThemeDropdownTriggerBounds(g);
+        String activeThemeLabel = ThemeManager.getTheme().displayName;
+        boolean themeHovered = isInside(mx, my, themeBtn.x, themeBtn.y, themeBtn.w, themeBtn.h);
+        renderDropdownTriggerBox(
+                batch,
+                themeBtn.x, themeBtn.y, themeBtn.w, themeBtn.h,
+                activeThemeLabel,
+                settingsThemeDropdownOpen, themeHovered, settingsThemeDropdownAnim,
+                cx, cy, scale, alpha
+        );
+
+        // Карточка 4: Язык интерфейса (Русский / English)
         batch.drawRoundedRectWithOutline(
                 scaleX(g.listX, cx, scale),
                 scaleY(g.langCardY, cy, scale),
@@ -1843,7 +1909,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(g.listX + 16.0f, cx, scale),
                 scaleY(g.langCardY + 15.0f, cy, scale),
                 14.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
 
         TriggerBoxBounds langBtn = computeLangDropdownTriggerBounds(g);
@@ -1858,7 +1924,19 @@ public class ClickGuiScreen extends NebulaScreen {
                 cx, cy, scale, alpha
         );
 
-        // overlayPass: выпадающий список языка поверх карточек настроек (внутри scissor списка)
+        // overlayPass: выпадающий список темы и языка поверх карточек настроек (внутри scissor списка)
+        if (settingsThemeDropdownOpen || settingsThemeDropdownAnim > 0.01f) {
+            DropdownOverlayBox themeOverlay = computeDropdownOverlayBox(
+                    themeBtn, g.listX, g.listX + g.listW, g.listY, g.listY + g.listH,
+                    THEME_DROPDOWN_ENTRIES
+            );
+            renderDropdownOverlayPass(
+                    batch, "settings_theme", themeOverlay, activeThemeLabel,
+                    settingsThemeDropdownAnim,
+                    g.listX, g.listY, g.listW, g.listH,
+                    cx, cy, scale, alpha, mx, my
+            );
+        }
         if (settingsLangDropdownOpen || settingsLangDropdownAnim > 0.01f) {
             DropdownOverlayBox langOverlay = computeDropdownOverlayBox(
                     langBtn, g.listX, g.listX + g.listW, g.listY, g.listY + g.listH,
@@ -1939,7 +2017,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 h * scale,
                 3.0f * scale,
                 1.0f * scale,
-                ColorUtil.argb((int) (40 * alpha), 255, 255, 255)
+                ThemeManager.subtleBorder(alpha)
         );
         float knobX = x + Math.clamp(hueNorm, 0.0f, 1.0f) * w;
         batch.drawRoundedRectWithOutline(
@@ -1948,9 +2026,9 @@ public class ClickGuiScreen extends NebulaScreen {
                 7.0f * scale,
                 (h + 4.0f) * scale,
                 3.5f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha),
+                ThemeManager.knobColor(alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (110 * alpha), 0, 0, 0)
+                ColorUtil.argb((int) (130 * alpha), 0, 0, 0)
         );
     }
 
@@ -1973,7 +2051,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 h * scale,
                 3.0f * scale,
                 1.0f * scale,
-                ColorUtil.argb((int) (40 * alpha), 255, 255, 255)
+                ThemeManager.subtleBorder(alpha)
         );
         float knobX = x + Math.clamp(norm, 0.0f, 1.0f) * w;
         batch.drawRoundedRectWithOutline(
@@ -1982,9 +2060,9 @@ public class ClickGuiScreen extends NebulaScreen {
                 7.0f * scale,
                 (h + 4.0f) * scale,
                 3.5f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha),
+                ThemeManager.knobColor(alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (110 * alpha), 0, 0, 0)
+                ColorUtil.argb((int) (130 * alpha), 0, 0, 0)
         );
     }
 
@@ -1999,7 +2077,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(headerX, cx, scale),
                 scaleY(headerY, cy, scale),
                 22.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
 
         batch.drawRect(
@@ -2007,7 +2085,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleY(headerY + 34.0f, cy, scale),
                 (zoneW - 48.0f) * scale,
                 1.0f * scale,
-                ColorUtil.argb((int) (18 * alpha), 255, 255, 255)
+                ThemeManager.dividerColor(alpha)
         );
 
         float listX = headerX;
@@ -2115,7 +2193,7 @@ public class ClickGuiScreen extends NebulaScreen {
                     scaleX(listX + listW * 0.5f, cx, scale),
                     scaleY(listY + listH * 0.45f, cy, scale),
                     14.0f * scale,
-                    ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                    ThemeManager.textMuted(alpha)
             );
         }
 
@@ -2220,14 +2298,10 @@ public class ClickGuiScreen extends NebulaScreen {
         float hAnim = m.getHoverAnim().getValue();
         float tAnim = m.getToggleAnim().getValue();
 
-        int cardBg = ColorUtil.lerp(
-                ColorUtil.argb((int) (10.0f * uiOpacity * alpha), 255, 255, 255),
-                ColorUtil.argb((int) (20.0f * uiOpacity * alpha), 255, 255, 255),
-                hAnim
-        );
+        int cardBg = ThemeManager.moduleCardBg(hAnim, uiOpacity, alpha);
         int borderCol = ColorUtil.lerp(
-                ColorUtil.argb((int) (18 * alpha), 255, 255, 255),
-                ColorUtil.withAlpha(ClientSettings.getAccentColor(), 0.57f * alpha),
+                ThemeManager.subtleBorder(alpha),
+                ColorUtil.withAlpha(ClientSettings.getAccentColor(), 0.62f * alpha),
                 Math.max(hAnim * 0.35f, tAnim * 0.85f)
         );
 
@@ -2258,7 +2332,7 @@ public class ClickGuiScreen extends NebulaScreen {
                     20.0f * scale,
                     20.0f * scale,
                     6.0f * scale,
-                    chevHover ? ColorUtil.argb((int) (28 * alpha), 255, 255, 255) : ColorUtil.argb((int) (12 * alpha), 255, 255, 255)
+                    ThemeManager.controlFill(chevHover ? 1.0f : 0.0f, 0.72f * alpha)
             );
         }
 
@@ -2274,7 +2348,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleY(drawerY, cy, scale),
                 (w - 28.0f) * scale,
                 1.0f * scale,
-                ColorUtil.argb((int) (16 * innerAlpha), 255, 255, 255)
+                ThemeManager.dividerColor(innerAlpha)
         );
         if (includeDrawerSettings && contentAlpha > 0.002f) {
             float slideOffsetY = (1.0f - eased) * -8.0f;
@@ -2293,7 +2367,7 @@ public class ClickGuiScreen extends NebulaScreen {
             float iconCenterX = scaleX(chevX + 10.0f, cx, scale);
             float iconCenterY = scaleY(chevY + 10.0f, cy, scale);
             float iconSize = 11.0f * scale;
-            int baseIconCol = chevHover ? TEXT_WHITE : TEXT_MUTED;
+            int baseIconCol = chevHover ? ThemeManager.textPrimary(1.0f) : ThemeManager.textMuted(1.0f);
             float clampedExp = Math.clamp(expProgress, 0.0f, 1.0f);
             float plusAlpha = (1.0f - clampedExp) * alpha;
             float minusAlpha = clampedExp * alpha;
@@ -2332,7 +2406,7 @@ public class ClickGuiScreen extends NebulaScreen {
                                        float cx, float cy, float scale, float alpha, boolean includeDrawerSettings) {
         float hAnim = m.getHoverAnim().getValue();
         float tAnim = m.getToggleAnim().getValue();
-        int titleCol = ColorUtil.lerp(0xFFE5E7EB, 0xFFFFFFFF, Math.max(hAnim, tAnim));
+        int titleCol = ColorUtil.lerp(ThemeManager.textSecondary(alpha), ThemeManager.textPrimary(alpha), Math.max(hAnim, tAnim));
 
         FontRenderer.drawText(
                 batch,
@@ -2340,7 +2414,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 16.0f, cx, scale),
                 scaleY(y + 11.0f, cy, scale),
                 14.0f * scale,
-                ColorUtil.withAlpha(titleCol, alpha)
+                titleCol
         );
 
         FontRenderer.drawText(
@@ -2349,7 +2423,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 16.0f, cx, scale),
                 scaleY(y + 30.0f, cy, scale),
                 11.0f * scale,
-                ColorUtil.argb((int) (175 * alpha), 156, 163, 175)
+                ThemeManager.textMuted(0.85f * alpha)
         );
 
         if (!includeDrawerSettings) {
@@ -2442,7 +2516,7 @@ public class ClickGuiScreen extends NebulaScreen {
 
     private void renderToggleSwitch(RenderBatch2D batch, float swX, float swY, float swW, float swH, float tAnim,
                                     float cx, float cy, float scale, float alpha) {
-        int trackOff = ColorUtil.argb((int) (34 * alpha), 255, 255, 255);
+        int trackOff = ThemeManager.trackBg(alpha);
         int trackOn = ColorUtil.withAlpha(ClientSettings.getAccentColor(), 0.96f * alpha);
         int curTrackColor = ColorUtil.lerp(trackOff, trackOn, tAnim);
 
@@ -2466,7 +2540,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 knobSize * scale,
                 knobSize * scale,
                 (knobSize * 0.5f) * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.knobColor(alpha)
         );
     }
 
@@ -2492,7 +2566,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 4.0f, cx, scale),
                 scaleY(y + 7.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
     }
 
@@ -2515,9 +2589,10 @@ public class ClickGuiScreen extends NebulaScreen {
                 trackW * scale,
                 trackH * scale,
                 2.0f * scale,
-                ColorUtil.argb((int) (32 * alpha), 255, 255, 255)
+                ThemeManager.trackBg(alpha)
         );
 
+        int accent = ClientSettings.getAccentColor();
         float fillNorm = ss.getProgressAnim().getValue();
         float fillW = Math.max(trackH, trackW * fillNorm);
         batch.drawRoundedRect(
@@ -2526,18 +2601,20 @@ public class ClickGuiScreen extends NebulaScreen {
                 fillW * scale,
                 trackH * scale,
                 2.0f * scale,
-                ColorUtil.withAlpha(ClientSettings.getAccentColor(), alpha)
+                ColorUtil.withAlpha(accent, alpha)
         );
 
         float thumbRadius = 5.0f;
         float thumbX = trackX + trackW * fillNorm;
-        batch.drawRoundedRect(
+        batch.drawRoundedRectWithOutline(
                 scaleX(thumbX - thumbRadius, cx, scale),
                 scaleY(trackY + 2.0f - thumbRadius, cy, scale),
                 thumbRadius * 2.0f * scale,
                 thumbRadius * 2.0f * scale,
                 thumbRadius * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.knobColor(alpha),
+                1.0f * scale,
+                ThemeManager.isLight() ? ColorUtil.withAlpha(accent, 0.80f * alpha) : ColorUtil.argb((int) (40 * alpha), 0, 0, 0)
         );
     }
 
@@ -2549,7 +2626,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 4.0f, cx, scale),
                 scaleY(y + 3.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
 
         String valStr = ss.getFormattedValue();
@@ -2560,7 +2637,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + w - 4.0f, cx, scale) - valW,
                 scaleY(y + 3.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                ThemeManager.textMuted(alpha)
         );
     }
 
@@ -2615,7 +2692,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 4.0f, cx, scale),
                 scaleY(y + 7.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
 
         TriggerBoxBounds b = computeModeTriggerBounds(ms, x, y, w);
@@ -2635,14 +2712,12 @@ public class ClickGuiScreen extends NebulaScreen {
                                                 boolean open, boolean hovered,
                                                 float cx, float cy, float scale, float alpha) {
         int accent = ClientSettings.getAccentColor();
-        int fill = (open || hovered)
-                ? ColorUtil.argb((int) ((open ? 28 : 22) * alpha), 255, 255, 255)
-                : ColorUtil.argb((int) (14 * alpha), 255, 255, 255);
+        int fill = ThemeManager.controlFill((open || hovered) ? 1.0f : 0.0f, alpha);
         int border = open
                 ? ColorUtil.withAlpha(accent, 0.85f * alpha)
                 : (hovered
                         ? ColorUtil.withAlpha(accent, 0.58f * alpha)
-                        : ColorUtil.argb((int) (36 * alpha), 255, 255, 255));
+                        : ThemeManager.subtleBorder(alpha));
         batch.drawRoundedRectWithOutline(
                 scaleX(x, cx, scale),
                 scaleY(y, cy, scale),
@@ -2662,8 +2737,8 @@ public class ClickGuiScreen extends NebulaScreen {
             return;
         }
         int iconCol = open
-                ? ColorUtil.withAlpha(ClientSettings.getAccentColor(), alpha)
-                : ColorUtil.withAlpha(hovered ? TEXT_WHITE : TEXT_MUTED, alpha);
+                ? ThemeManager.accentForText(ClientSettings.getAccentColor(), alpha)
+                : (hovered ? ThemeManager.textPrimary(alpha) : ThemeManager.textMuted(alpha));
         float rotRad = (float) (Math.clamp(chevAnim, 0.0f, 1.0f) * Math.PI);
         IconAtlas.drawIcon(
                 batch,
@@ -2692,7 +2767,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 9.0f, cx, scale),
                 scaleY(textY, cy, scale),
                 fontSize * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
     }
 
@@ -2716,9 +2791,8 @@ public class ClickGuiScreen extends NebulaScreen {
         float radius = 9.0f * scale;
         int accent = ClientSettings.getAccentColor();
         float uiOpacity = ClientSettings.getUiOpacity();
-        int backdropAlpha = Math.round(Math.max(214.0f, 224.0f * (0.85f + 0.15f * uiOpacity)) * overlayAlpha);
 
-        batch.drawShadow(sx, sy, sw, sh, radius, 14.0f * scale, ColorUtil.argb((int) (145 * overlayAlpha), 0, 0, 0));
+        batch.drawShadow(sx, sy, sw, sh, radius, 14.0f * scale, ThemeManager.shadowColor(145, overlayAlpha));
         if (frameBlur != null && frameBlurredTex != 0 && frameBlurFade > 0.001f) {
             frameBlur.drawBlurredRect(
                     batch, frameBlurredTex,
@@ -2729,9 +2803,9 @@ public class ClickGuiScreen extends NebulaScreen {
         }
         batch.drawRoundedRectWithOutline(
                 sx, sy, sw, sh, radius,
-                ColorUtil.argb(backdropAlpha, 20, 18, 28),
+                ThemeManager.dropdownBg(uiOpacity, overlayAlpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (56 * overlayAlpha), 255, 255, 255)
+                ThemeManager.dropdownBorder(overlayAlpha)
         );
 
         // Обрезаем содержимое выпадающего меню строго по раскрытой высоте внутри области скролла
@@ -2750,7 +2824,7 @@ public class ClickGuiScreen extends NebulaScreen {
                         scaleX(box.x + 10.0f, cx, scale),
                         scaleY(textY, cy, scale),
                         hFont * scale,
-                        ColorUtil.argb((int) (155 * overlayAlpha), 156, 163, 175)
+                        ThemeManager.textMuted(0.85f * overlayAlpha)
                 );
                 float labelW = FontRenderer.getWidth(entry.label, hFont);
                 float lineX = box.x + 10.0f + labelW + 7.0f;
@@ -2761,7 +2835,7 @@ public class ClickGuiScreen extends NebulaScreen {
                             scaleY(rowY + box.headerH * 0.5f, cy, scale),
                             lineW * scale,
                             1.0f * scale,
-                            ColorUtil.argb((int) (32 * overlayAlpha), 255, 255, 255)
+                            ThemeManager.dividerColor(overlayAlpha)
                     );
                 }
                 rowY += box.headerH;
@@ -2779,7 +2853,7 @@ public class ClickGuiScreen extends NebulaScreen {
             if (selected || hAnim > 0.02f) {
                 int rowBg = selected
                         ? ColorUtil.withAlpha(accent, (0.22f + 0.08f * hAnim) * overlayAlpha)
-                        : ColorUtil.argb((int) (24.0f * hAnim * overlayAlpha), 255, 255, 255);
+                        : ThemeManager.dropdownRowHoverBg(hAnim, overlayAlpha);
                 batch.drawRoundedRect(
                         scaleX(itemX, cx, scale),
                         scaleY(rowY, cy, scale),
@@ -2793,8 +2867,8 @@ public class ClickGuiScreen extends NebulaScreen {
             float fontSize = 11.0f;
             float textY = rowY + Math.max(1.0f, (box.itemH - FontRenderer.getHeight(fontSize)) * 0.5f);
             int textCol = selected
-                    ? ColorUtil.withAlpha(TEXT_WHITE, overlayAlpha)
-                    : ColorUtil.withAlpha(ColorUtil.lerp(0xFFD0CEE0, 0xFFFFFFFF, hAnim), overlayAlpha);
+                    ? (ThemeManager.isLight() ? ThemeManager.accentForText(accent, overlayAlpha) : ThemeManager.textPrimary(overlayAlpha))
+                    : ColorUtil.lerp(ThemeManager.textSecondary(overlayAlpha), ThemeManager.textPrimary(overlayAlpha), hAnim);
             FontRenderer.drawText(
                     batch,
                     entry.label,
@@ -2811,7 +2885,7 @@ public class ClickGuiScreen extends NebulaScreen {
                         scaleX(itemX + itemW - 11.0f, cx, scale),
                         scaleY(rowY + box.itemH * 0.5f, cy, scale),
                         10.5f * scale,
-                        ColorUtil.withAlpha(accent, overlayAlpha)
+                        ThemeManager.accentForText(accent, overlayAlpha)
                 );
             }
 
@@ -2842,11 +2916,11 @@ public class ClickGuiScreen extends NebulaScreen {
 
         int accent = ClientSettings.getAccentColor();
         int fillColor = listening
-                ? ColorUtil.withAlpha(accent, 0.28f * alpha)
-                : ColorUtil.argb((int) (14 * alpha), 255, 255, 255);
+                ? ColorUtil.withAlpha(accent, (ThemeManager.isLight() ? 0.20f : 0.28f) * alpha)
+                : ThemeManager.controlFill(0.0f, alpha);
         int outlineColor = listening
                 ? ColorUtil.withAlpha(accent, 0.95f * alpha)
-                : ColorUtil.argb((int) (36 * alpha), 255, 255, 255);
+                : ThemeManager.subtleBorder(alpha);
 
         batch.drawRoundedRectWithOutline(
                 pillX, pillY, pillW, pillH, 6.0f * scale,
@@ -2864,7 +2938,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 4.0f, cx, scale),
                 scaleY(y + 7.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
 
         String keyText = getLocalizedKeyText(ks);
@@ -2877,7 +2951,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 pillX + pillW * 0.5f,
                 pillY + 4.0f * scale,
                 11.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ThemeManager.textPrimary(alpha)
         );
     }
 
@@ -2894,8 +2968,8 @@ public class ClickGuiScreen extends NebulaScreen {
         float chipX = scaleX(x + w - 4.0f, cx, scale) - chipW;
         float chipY = scaleY(y + 6.0f, cy, scale);
         int border = (cs == expandedModuleColor)
-                ? ColorUtil.withAlpha(TEXT_WHITE, alpha)
-                : ColorUtil.argb((int) (45 * alpha), 255, 255, 255);
+                ? ThemeManager.textPrimary(alpha)
+                : ThemeManager.subtleBorder(1.3f * alpha);
 
         batch.drawRoundedRectWithOutline(
                 chipX, chipY, chipW, chipH, 6.0f * scale,
@@ -2927,7 +3001,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 4.0f, cx, scale),
                 scaleY(y + 7.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
         String hex = cs.getHex();
         float hexW = FontRenderer.getWidth(hex, 10.5f * scale);
@@ -2938,7 +3012,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 chipX - hexW - 8.0f * scale,
                 scaleY(y + 8.0f, cy, scale),
                 10.5f * scale,
-                ColorUtil.withAlpha(TEXT_MUTED, alpha)
+                ThemeManager.textMuted(alpha)
         );
     }
 
@@ -2967,12 +3041,12 @@ public class ClickGuiScreen extends NebulaScreen {
 
         int accent = ClientSettings.getAccentColor();
         int fillColor = ColorUtil.lerp(
-                hovered ? ColorUtil.argb((int) (34 * alpha), 255, 255, 255) : ColorUtil.argb((int) (16 * alpha), 255, 255, 255),
+                ThemeManager.controlFill(hovered ? 1.0f : 0.0f, alpha),
                 ColorUtil.withAlpha(accent, 0.58f * alpha),
                 flash
         );
         int outlineColor = ColorUtil.lerp(
-                hovered ? ColorUtil.withAlpha(accent, 0.70f * alpha) : ColorUtil.argb((int) (42 * alpha), 255, 255, 255),
+                hovered ? ColorUtil.withAlpha(accent, 0.70f * alpha) : ThemeManager.subtleBorder(alpha),
                 ColorUtil.withAlpha(accent, 0.98f * alpha),
                 flash
         );
@@ -2993,7 +3067,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 scaleX(x + 4.0f, cx, scale),
                 scaleY(y + 7.0f, cy, scale),
                 12.0f * scale,
-                ColorUtil.withAlpha(TEXT_SECONDARY, alpha)
+                ThemeManager.textSecondary(alpha)
         );
 
         String btnLabel = LocalizationManager.actionLabel(as.getButtonLabel());
@@ -3007,7 +3081,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 btnX + btnW * 0.5f,
                 btnY + 4.0f * scale,
                 11.0f * scale,
-                ColorUtil.withAlpha(TEXT_WHITE, alpha)
+                ColorUtil.lerp(ThemeManager.textPrimary(alpha), ColorUtil.withAlpha(TEXT_WHITE, alpha), as.getClickFlashProgress())
         );
     }
 
@@ -3177,10 +3251,32 @@ public class ClickGuiScreen extends NebulaScreen {
         SettingsGeometry g = computeSettingsGeometry(zoneX, zoneY, zoneW, zoneH);
         if (!isInside(mx, my, g.listX, g.listY, g.listW, g.listH)) {
             settingsLangDropdownOpen = false;
+            settingsThemeDropdownOpen = false;
             return false;
         }
 
-        // 0. Перехватываем клики по открытому выпадающему списку языка (поверх карточек снизу)
+        // 0. Перехватываем клики по открытым выпадающим спискам темы и языка (поверх карточек снизу)
+        TriggerBoxBounds themeBtn = computeThemeDropdownTriggerBounds(g);
+        if (settingsThemeDropdownOpen) {
+            DropdownOverlayBox themeOverlay = computeDropdownOverlayBox(
+                    themeBtn, g.listX, g.listX + g.listW, g.listY, g.listY + g.listH,
+                    THEME_DROPDOWN_ENTRIES
+            );
+            String picked = hitTestDropdownOverlay(themeOverlay, mx, my);
+            if (picked != null) {
+                ThemeManager.setTheme("Light".equals(picked) ? ClientTheme.LIGHT : ClientTheme.DARK);
+                settingsThemeDropdownOpen = false;
+                return true;
+            }
+            if (isInside(mx, my, themeOverlay.x, themeOverlay.y, themeOverlay.w, themeOverlay.h)
+                    || isInside(mx, my, themeBtn.x, themeBtn.y, themeBtn.w, themeBtn.h)) {
+                settingsThemeDropdownOpen = false;
+                return true;
+            }
+            settingsThemeDropdownOpen = false;
+            return true;
+        }
+
         TriggerBoxBounds langBtn = computeLangDropdownTriggerBounds(g);
         if (settingsLangDropdownOpen) {
             DropdownOverlayBox langOverlay = computeDropdownOverlayBox(
@@ -3204,8 +3300,14 @@ public class ClickGuiScreen extends NebulaScreen {
             return true;
         }
 
+        if (isInside(mx, my, themeBtn.x, themeBtn.y, themeBtn.w, themeBtn.h)) {
+            settingsThemeDropdownOpen = true;
+            settingsLangDropdownOpen = false;
+            return true;
+        }
         if (isInside(mx, my, langBtn.x, langBtn.y, langBtn.w, langBtn.h)) {
             settingsLangDropdownOpen = true;
+            settingsThemeDropdownOpen = false;
             return true;
         }
 
@@ -3791,7 +3893,7 @@ public class ClickGuiScreen extends NebulaScreen {
         if (closing || maxScroll <= 0.0f || currentTab == UiTab.ABOUT) {
             return false;
         }
-        if (openModeDropdown != null || settingsLangDropdownOpen) {
+        if (openModeDropdown != null || settingsLangDropdownOpen || settingsThemeDropdownOpen) {
             closeDropdown();
         }
         targetScroll += (float) verticalAmount * 45.0f;
@@ -3875,7 +3977,7 @@ public class ClickGuiScreen extends NebulaScreen {
             }
         }
 
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && (openModeDropdown != null || settingsLangDropdownOpen)) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && (openModeDropdown != null || settingsLangDropdownOpen || settingsThemeDropdownOpen)) {
             closeDropdown();
             return true;
         }
@@ -3931,7 +4033,7 @@ public class ClickGuiScreen extends NebulaScreen {
 
         if (currentTab == UiTab.SETTINGS) {
             SettingsGeometry g = computeSettingsGeometry(zoneX, zoneY, zoneW, zoneH);
-            float totalH = g.accentCardH + 10.0f + g.motionCardH + 10.0f + g.langCardH + 10.0f;
+            float totalH = g.accentCardH + 10.0f + g.motionCardH + 10.0f + g.themeCardH + 10.0f + g.langCardH + 10.0f;
             maxScroll = Math.max(0.0f, totalH - g.listH);
         } else if (currentTab == UiTab.CONFIGS) {
             ConfigsGeometry g = computeConfigsGeometry(zoneX, zoneY, zoneW, zoneH);

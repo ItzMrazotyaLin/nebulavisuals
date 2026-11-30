@@ -2,7 +2,9 @@ package me.itzmr.nebulavisuals.render.engine2d.screen;
 
 import me.itzmr.nebulavisuals.alt.AltManager;
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ClientTheme;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
 import me.itzmr.nebulavisuals.render.engine2d.animation.Animation;
 import me.itzmr.nebulavisuals.render.engine2d.animation.AnimationEngine;
@@ -165,11 +167,14 @@ public class AccountsScreen extends NebulaScreen {
                     );
                 }
                 batch.drawRect(0.0f, 0.0f, canvasWidth, canvasHeight,
-                        ColorUtil.argb((int) (75.0f * progress), 6, 8, 12));
+                        ThemeManager.pauseOverlayBg(0.68f * progress));
             } else if (!shaderDrawn) {
+                boolean lightBg = LocalizationManager.isLightMenuBackground();
+                int topCol = lightBg ? 0xFFF6F7FB : 0xFF130D24;
+                int botCol = lightBg ? 0xFFFFFFFF : 0xFF0A0714;
                 batch.drawGradientRoundedRect(
                         0.0f, 0.0f, canvasWidth, canvasHeight, 0.0f,
-                        0xFF130D24, 0xFF100B20, 0xFF0A0714, 0xFF0A0714
+                        topCol, topCol, botCol, botCol
                 );
             }
 
@@ -223,8 +228,8 @@ public class AccountsScreen extends NebulaScreen {
         float uiOpacity = ClientSettings.getUiOpacity();
         int accent = NebulaUiHelper.getMenuAccent();
 
-        // Тень и матовое стекло Flat Dark Glassmorphism с KawaseBlur внутри окна
-        batch.drawShadow(sx, sy, sw, sh, WIN_RADIUS * scale, 28.0f * scale, ColorUtil.argb((int) (145 * alpha), 0, 0, 0));
+        // Тень и матовое стекло Glassmorphism с KawaseBlur внутри окна
+        batch.drawShadow(sx, sy, sw, sh, WIN_RADIUS * scale, 28.0f * scale, ThemeManager.shadowColor(145, alpha));
         if (blurredTex != 0 && blurFade > 0.001f) {
             blur.drawBlurredRect(
                     batch, blurredTex,
@@ -234,8 +239,8 @@ public class AccountsScreen extends NebulaScreen {
             );
         }
 
-        int glassBg = ColorUtil.argb((int) (182.0f * uiOpacity * alpha), 15, 16, 26);
-        int glassBorder = ColorUtil.argb((int) (34.0f * alpha), 255, 255, 255);
+        int glassBg = ThemeManager.glassPanelBg(uiOpacity, alpha);
+        int glassBorder = ThemeManager.panelBorder(alpha);
         batch.drawRoundedRectWithOutline(sx, sy, sw, sh, WIN_RADIUS * scale, glassBg, 1.0f * scale, glassBorder);
 
         // 1. Заголовок (с иконкой если есть в атласе) и капсульная кнопка Back
@@ -247,7 +252,7 @@ public class AccountsScreen extends NebulaScreen {
                     scaleX(titleStartX + iconSize * 0.5f, cx, scale),
                     scaleY(L.headerY + 13.0f, cy, scale),
                     iconSize * scale,
-                    ColorUtil.withAlpha(accent, alpha)
+                    ThemeManager.accentForText(accent, alpha)
             );
             titleStartX += iconSize + 8.0f;
         }
@@ -256,7 +261,7 @@ public class AccountsScreen extends NebulaScreen {
                 scaleX(titleStartX, cx, scale),
                 scaleY(L.headerY + 2.0f, cy, scale),
                 19.0f * scale,
-                ColorUtil.argb((int) (255 * alpha), 255, 255, 255)
+                ThemeManager.textPrimary(alpha)
         );
 
         boolean overBack = isInside(mx, my, L.backX, L.backY, L.backW, L.backH);
@@ -272,17 +277,9 @@ public class AccountsScreen extends NebulaScreen {
         }
         batch.drawRoundedRectWithOutline(
                 backSx, backSy, backSw, backSh, backRad,
-                ColorUtil.lerp(
-                        ColorUtil.argb((int) (190.0f * alpha), 35, 32, 48),
-                        ColorUtil.argb((int) (225.0f * alpha), 49, 45, 68),
-                        backHover
-                ),
+                ThemeManager.capsuleBg(true, backHover, alpha),
                 1.0f * scale,
-                ColorUtil.lerp(
-                        ColorUtil.argb((int) (26 * alpha), 255, 255, 255),
-                        ColorUtil.withAlpha(accent, 0.78f * alpha),
-                        backHover
-                )
+                ThemeManager.capsuleBorder(true, backHover, accent, alpha)
         );
         String backLabel = LocalizationManager.tr("accounts.back");
         float backFont = 11.8f;
@@ -292,16 +289,16 @@ public class AccountsScreen extends NebulaScreen {
                 batch, backLabel,
                 scaleX(backTextX, cx, scale), scaleY(backTextY, cy, scale),
                 backFont * scale,
-                ColorUtil.withAlpha(overBack ? 0xFFFFFFFF : 0xFFE5E7EB, alpha)
+                ThemeManager.capsuleText(true, backHover, alpha)
         );
 
         // 2. Панель статуса: Текущий: <username>
         batch.drawRoundedRectWithOutline(
                 scaleX(L.contentX, cx, scale), scaleY(L.statusY, cy, scale),
                 L.contentW * scale, L.statusH * scale, (L.statusH * 0.5f) * scale,
-                ColorUtil.argb((int) (145.0f * uiOpacity * alpha), 22, 23, 36),
+                ThemeManager.subListBg(uiOpacity, alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (24 * alpha), 255, 255, 255)
+                ThemeManager.subtleBorder(alpha)
         );
 
         float dotSize = 7.0f;
@@ -309,7 +306,7 @@ public class AccountsScreen extends NebulaScreen {
                 scaleX(L.contentX + 14.0f, cx, scale),
                 scaleY(L.statusY + (L.statusH - dotSize) * 0.5f, cy, scale),
                 dotSize * scale, dotSize * scale, 3.5f * scale,
-                ColorUtil.withAlpha(0xFF10B981, alpha)
+                ColorUtil.withAlpha(ThemeManager.isLight() ? 0xFF059669 : 0xFF10B981, alpha)
         );
 
         String currentUser = AltManager.getCurrentUsername();
@@ -321,13 +318,13 @@ public class AccountsScreen extends NebulaScreen {
                 batch, prefix,
                 scaleX(L.contentX + 28.0f, cx, scale), scaleY(curTextY, cy, scale),
                 curFont * scale,
-                ColorUtil.argb((int) (185 * alpha), 156, 163, 175)
+                ThemeManager.textMuted(alpha)
         );
         FontRenderer.drawText(
                 batch, currentUser,
                 scaleX(L.contentX + 28.0f + prefixW, cx, scale), scaleY(curTextY, cy, scale),
                 curFont * scale,
-                ColorUtil.withAlpha(accent, alpha)
+                ThemeManager.accentForText(accent, alpha)
         );
 
         List<String> accounts = AltManager.getAccounts();
@@ -339,7 +336,7 @@ public class AccountsScreen extends NebulaScreen {
                 batch, countText,
                 scaleX(L.contentX + L.contentW - 14.0f - countW, cx, scale), scaleY(countY, cy, scale),
                 countFont * scale,
-                ColorUtil.argb((int) (160 * alpha), 156, 163, 175)
+                ThemeManager.textMuted(0.85f * alpha)
         );
 
         // 3. Строка ввода + капсулы Random / Login
@@ -349,8 +346,8 @@ public class AccountsScreen extends NebulaScreen {
         if (statusTimer > 0.0f && !statusText.isEmpty()) {
             float feedbackFade = Math.min(1.0f, statusTimer / 0.35f) * alpha;
             int msgColor = statusIsError
-                    ? ColorUtil.withAlpha(0xFFF87171, feedbackFade)
-                    : ColorUtil.withAlpha(0xFF34D399, feedbackFade);
+                    ? ColorUtil.withAlpha(ThemeManager.isLight() ? 0xFFDC2626 : 0xFFF87171, feedbackFade)
+                    : ColorUtil.withAlpha(ThemeManager.isLight() ? 0xFF059669 : 0xFF34D399, feedbackFade);
             FontRenderer.drawText(
                     batch, statusText,
                     scaleX(L.contentX + 4.0f, cx, scale),
@@ -372,13 +369,13 @@ public class AccountsScreen extends NebulaScreen {
                 ? ColorUtil.withAlpha(0xFFEF4444, 0.85f * alpha)
                 : (inputFocused
                         ? ColorUtil.withAlpha(accent, 0.80f * alpha)
-                        : ColorUtil.argb((int) (26 * alpha), 255, 255, 255));
+                        : ThemeManager.subtleBorder(alpha));
 
         float pillRad = (L.inputH * 0.5f) * scale;
         batch.drawRoundedRectWithOutline(
                 scaleX(L.fieldX, cx, scale), scaleY(L.inputY, cy, scale),
                 L.fieldW * scale, L.inputH * scale, pillRad,
-                ColorUtil.argb((int) (165.0f * uiOpacity * alpha), 12, 13, 21),
+                ThemeManager.inputBg(uiOpacity, alpha),
                 1.0f * scale, fieldBorder
         );
 
@@ -406,7 +403,7 @@ public class AccountsScreen extends NebulaScreen {
                     batch, LocalizationManager.tr("accounts.placeholder"),
                     scaleX(clipX, cx, scale), scaleY(textY, cy, scale),
                     textSize * scale,
-                    ColorUtil.argb((int) (125 * alpha), 156, 163, 175)
+                    ThemeManager.textMuted(0.75f * alpha)
             );
         } else {
             if (inputFocused && hasSelection()) {
@@ -428,7 +425,7 @@ public class AccountsScreen extends NebulaScreen {
                     batch, raw,
                     scaleX(drawTextX, cx, scale), scaleY(textY, cy, scale),
                     textSize * scale,
-                    ColorUtil.argb((int) (255 * alpha), 243, 244, 246)
+                    ThemeManager.textPrimary(alpha)
             );
         }
 
@@ -457,17 +454,9 @@ public class AccountsScreen extends NebulaScreen {
         }
         batch.drawRoundedRectWithOutline(
                 rndSx, rndSy, rndSw, rndSh, pillRad,
-                ColorUtil.lerp(
-                        ColorUtil.argb((int) (200 * alpha), 35, 32, 48),
-                        ColorUtil.argb((int) (232 * alpha), 49, 45, 68),
-                        randomHover
-                ),
+                ThemeManager.capsuleBg(true, randomHover, alpha),
                 1.0f * scale,
-                ColorUtil.lerp(
-                        ColorUtil.argb((int) (26 * alpha), 255, 255, 255),
-                        ColorUtil.withAlpha(accent, 0.78f * alpha),
-                        randomHover
-                )
+                ThemeManager.capsuleBorder(true, randomHover, accent, alpha)
         );
         float btnFont = 11.8f;
         String rndLabel = LocalizationManager.tr("accounts.random");
@@ -481,7 +470,7 @@ public class AccountsScreen extends NebulaScreen {
                 batch, rndLabel,
                 scaleX(rndTextX, cx, scale), scaleY(rndTextY, cy, scale),
                 rndFont * scale,
-                ColorUtil.withAlpha(overRandom ? 0xFFFFFFFF : 0xFFE5E7EB, alpha)
+                ThemeManager.capsuleText(true, randomHover, alpha)
         );
 
         // Кнопка Login (капсула с акцентной заливкой)
@@ -519,9 +508,9 @@ public class AccountsScreen extends NebulaScreen {
         batch.drawRoundedRectWithOutline(
                 scaleX(L.listX, cx, scale), scaleY(L.listY, cy, scale),
                 L.listW * scale, L.listH * scale, 14.0f * scale,
-                ColorUtil.argb((int) (135.0f * uiOpacity * alpha), 11, 12, 20),
+                ThemeManager.subListBg(uiOpacity, alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (22 * alpha), 255, 255, 255)
+                ThemeManager.subtleBorder(alpha)
         );
 
         float innerPad = 8.0f;
@@ -554,14 +543,14 @@ public class AccountsScreen extends NebulaScreen {
                     scaleX(L.listX + (L.listW - tW) * 0.5f, cx, scale),
                     scaleY(midY - 15.0f, cy, scale),
                     13.0f * scale,
-                    ColorUtil.argb((int) (200 * alpha), 209, 213, 219)
+                    ThemeManager.textSecondary(0.90f * alpha)
             );
             FontRenderer.drawText(
                     batch, emptySub,
                     scaleX(L.listX + (L.listW - sW) * 0.5f, cx, scale),
                     scaleY(midY + 4.0f, cy, scale),
                     11.0f * scale,
-                    ColorUtil.argb((int) (145 * alpha), 156, 163, 175)
+                    ThemeManager.textMuted(0.85f * alpha)
             );
         } else {
             boolean mouseInList = isInside(mx, my, L.listX, L.listY, L.listW, L.listH);
@@ -584,16 +573,12 @@ public class AccountsScreen extends NebulaScreen {
                     deleteHoverAnim.put(acc, dVal);
 
                     int bg = active
-                            ? ColorUtil.withAlpha(accent, (0.14f + 0.05f * hVal) * alpha)
-                            : ColorUtil.lerp(
-                                    ColorUtil.argb((int) (165.0f * uiOpacity * alpha), 24, 24, 38),
-                                    ColorUtil.argb((int) (205.0f * uiOpacity * alpha), 36, 35, 54),
-                                    hVal
-                            );
+                            ? ColorUtil.withAlpha(accent, (0.15f + 0.05f * hVal) * alpha)
+                            : ThemeManager.subCardBg(hVal, uiOpacity, alpha);
                     int border = active
                             ? ColorUtil.withAlpha(accent, 0.85f * alpha)
                             : ColorUtil.lerp(
-                                    ColorUtil.argb((int) (22 * alpha), 255, 255, 255),
+                                    ThemeManager.subtleBorder(alpha),
                                     ColorUtil.withAlpha(accent, 0.55f * alpha),
                                     hVal
                             );
@@ -605,8 +590,8 @@ public class AccountsScreen extends NebulaScreen {
                     );
 
                     int dotCol = active
-                            ? ColorUtil.withAlpha(accent, alpha)
-                            : ColorUtil.argb((int) (145 * alpha), 107, 114, 128);
+                            ? ThemeManager.accentForText(accent, alpha)
+                            : ThemeManager.textMuted(0.65f * alpha);
                     batch.drawRoundedRect(
                             scaleX(cardX + 13.0f, cx, scale),
                             scaleY(curY + (cardH - 7.0f) * 0.5f, cy, scale),
@@ -619,9 +604,10 @@ public class AccountsScreen extends NebulaScreen {
                             batch, acc,
                             scaleX(cardX + 28.0f, cx, scale), scaleY(nameY, cy, scale),
                             nameFont * scale,
-                            ColorUtil.withAlpha(active || overCard ? 0xFFFFFFFF : 0xFFE5E7EB, alpha)
+                            (active || overCard) ? ThemeManager.textPrimary(alpha) : ThemeManager.textSecondary(alpha)
                     );
 
+                    int accentFg = ThemeManager.accentForText(accent, alpha);
                     if (active) {
                         String badge = LocalizationManager.tr("accounts.active_badge");
                         float badgeFont = 10.8f;
@@ -632,12 +618,12 @@ public class AccountsScreen extends NebulaScreen {
                                 batch, IconAtlas.Icon.CHECK,
                                 scaleX(badgeX - 10.0f, cx, scale),
                                 scaleY(curY + cardH * 0.5f, cy, scale),
-                                12.0f * scale, 0.0f, ColorUtil.withAlpha(accent, alpha)
+                                12.0f * scale, 0.0f, accentFg
                         );
                         FontRenderer.drawText(
                                 batch, badge,
                                 scaleX(badgeX, cx, scale), scaleY(badgeY, cy, scale),
-                                badgeFont * scale, ColorUtil.withAlpha(accent, alpha)
+                                badgeFont * scale, accentFg
                         );
                     } else if (hVal > 0.05f) {
                         String playHint = LocalizationManager.tr("accounts.play_hint");
@@ -647,12 +633,12 @@ public class AccountsScreen extends NebulaScreen {
                         FontRenderer.drawText(
                                 batch, playHint,
                                 scaleX(delX - 12.0f - hintW, cx, scale), scaleY(hintY, cy, scale),
-                                hintFont * scale, ColorUtil.withAlpha(0xFF9CA3AF, hVal * alpha)
+                                hintFont * scale, ThemeManager.textMuted(hVal * alpha)
                         );
                     }
 
                     int delBg = ColorUtil.lerp(
-                            ColorUtil.argb((int) (18 * alpha), 255, 255, 255),
+                            ThemeManager.sidebarTabNeutralFill(0.0f, alpha),
                             ColorUtil.argb((int) (68 * alpha), 239, 68, 68),
                             dVal
                     );
@@ -661,8 +647,8 @@ public class AccountsScreen extends NebulaScreen {
                             delSize * scale, delSize * scale, (delSize * 0.5f) * scale, delBg
                     );
                     int delColor = ColorUtil.lerp(
-                            ColorUtil.argb((int) (150 * alpha), 156, 163, 175),
-                            ColorUtil.argb((int) (255 * alpha), 248, 113, 113),
+                            ThemeManager.textMuted(0.80f * alpha),
+                            ColorUtil.argb((int) (255 * alpha), ThemeManager.isLight() ? 220 : 248, ThemeManager.isLight() ? 38 : 113, ThemeManager.isLight() ? 38 : 113),
                             dVal
                     );
                     IconAtlas.drawIcon(
@@ -1083,9 +1069,10 @@ public class AccountsScreen extends NebulaScreen {
     ) {}
 
     private Layout computeLayout() {
-        float pad = canvasWidth < 400.0f ? 20.0f : 40.0f;
-        float winW = Math.min(MAX_WIN_WIDTH, Math.max(280.0f, canvasWidth - pad));
-        float winH = Math.min(MAX_WIN_HEIGHT, Math.max(260.0f, canvasHeight - pad));
+        float padX = canvasWidth < 600.0f ? 28.0f : 40.0f;
+        float padY = canvasHeight < 480.0f ? 24.0f : 40.0f;
+        float winW = Math.min(MAX_WIN_WIDTH, Math.max(280.0f, canvasWidth - padX));
+        float winH = Math.min(MAX_WIN_HEIGHT, Math.max(250.0f, canvasHeight - padY));
         float winX = (canvasWidth - winW) * 0.5f;
         float winY = (canvasHeight - winH) * 0.5f;
 

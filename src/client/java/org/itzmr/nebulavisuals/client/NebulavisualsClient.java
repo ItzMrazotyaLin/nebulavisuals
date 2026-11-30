@@ -66,7 +66,9 @@ public class NebulavisualsClient implements ClientModInitializer {
         ModuleManager.init();
         ConfigManager.init();
         AltManager.init();
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ConfigManager.shutdown());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            ConfigManager.shutdown();
+        });
 
         // Трекинг атакуемых игроков для легитной видимости, TargetHUD и спавн 3D-частиц HitParticles
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {

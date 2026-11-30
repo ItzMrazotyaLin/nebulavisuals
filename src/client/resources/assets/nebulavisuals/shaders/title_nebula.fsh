@@ -6,6 +6,7 @@ out vec4 fragColor;
 uniform float u_Time;
 uniform vec2 u_Resolution;
 uniform vec3 u_AccentColor;
+uniform float u_LightMix;
 uniform float u_Alpha;
 
 float hash12(vec2 p) {
@@ -66,10 +67,10 @@ void main() {
     float aspect = u_Resolution.x / max(u_Resolution.y, 1.0);
     vec2 uv = (vTexCoord - 0.5) * vec2(aspect, 1.0);
 
-    vec3 baseA = vec3(0.036, 0.024, 0.086);
-    vec3 baseB = vec3(0.088, 0.052, 0.185);
-    vec3 indigoGlow = vec3(0.19, 0.14, 0.45);
-    vec3 violetGlow = vec3(0.36, 0.16, 0.54);
+    vec3 acc = clamp(u_AccentColor, 0.0, 1.0);
+    vec3 baseA = mix(vec3(0.022, 0.024, 0.038), acc * 0.12, 0.85);
+    vec3 baseB = mix(vec3(0.042, 0.046, 0.074), acc * 0.26, 0.88);
+    vec3 secondaryAcc = clamp(mix(acc, acc.brg * 0.85 + vec3(0.08, 0.12, 0.18), 0.28), 0.0, 1.0);
 
     vec2 q = vec2(fbm(uv * 1.6 + vec2(u_Time * 0.025, -u_Time * 0.015)),
                   fbm(uv * 1.6 + vec2(-u_Time * 0.018, u_Time * 0.022) + 5.2));
@@ -78,18 +79,29 @@ void main() {
     float neb = fbm(uv * 1.9 + r * 1.2);
 
     vec3 col = mix(baseA, baseB, clamp(vTexCoord.y * 0.7 + 0.2, 0.0, 1.0));
-    vec3 glowTint1 = mix(indigoGlow, clamp(u_AccentColor * 0.75 + 0.15, 0.0, 1.0), 0.35);
-    vec3 glowTint2 = mix(violetGlow, clamp(u_AccentColor * 0.85 + 0.20, 0.0, 1.0), 0.25);
+    vec3 glowTint1 = clamp(acc * 0.55 + vec3(0.04, 0.04, 0.08), 0.0, 1.0);
+    vec3 glowTint2 = clamp(secondaryAcc * 0.62 + vec3(0.05, 0.05, 0.09), 0.0, 1.0);
 
-    col += glowTint1 * smoothstep(0.24, 0.88, neb) * 0.56;
-    col += glowTint2 * smoothstep(0.42, 0.92, q.x * 0.6 + r.y * 0.4) * 0.42;
+    col += glowTint1 * smoothstep(0.24, 0.88, neb) * 0.58;
+    col += glowTint2 * smoothstep(0.42, 0.92, q.x * 0.6 + r.y * 0.4) * 0.44;
 
     float radial = length(uv / vec2(max(aspect * 0.7, 0.85), 0.78));
     col *= mix(1.06, 0.68, clamp(radial * 0.62, 0.0, 1.0));
 
     float stars = softStars(uv + vec2(u_Time * 0.002, 0.0), 11.0, 0.22, u_Time, 3.1) * 0.65
                 + softStars(uv - vec2(0.0, u_Time * 0.0015), 6.5, 0.14, u_Time, 11.4) * 0.90;
-    col += mix(vec3(0.86, 0.88, 1.0), clamp(u_AccentColor * 0.6 + 0.4, 0.0, 1.0), 0.25) * stars;
+    col += mix(vec3(0.88, 0.90, 1.0), clamp(acc * 0.65 + 0.38, 0.0, 1.0), 0.50) * stars;
+
+    if (u_LightMix > 0.001) {
+        vec3 bgWhite = vec3(0.95, 0.96, 0.98);
+        float nebulaMask = smoothstep(0.18, 0.86, neb) * 0.85
+                + smoothstep(0.32, 0.90, q.x * 0.6 + r.y * 0.4) * 0.38;
+        vec3 nebulaCol = mix(acc * 0.85, secondaryAcc * 0.82, clamp(q.y * 0.7 + 0.3, 0.0, 1.0));
+        vec3 colLight = mix(bgWhite, nebulaCol, clamp(nebulaMask * 0.65, 0.0, 0.75));
+        vec3 particleTint = acc * 0.78;
+        colLight = mix(colLight, particleTint, clamp(stars * 0.55, 0.0, 0.72));
+        col = mix(col, colLight, clamp(u_LightMix, 0.0, 1.0));
+    }
 
     float dither = (hash12(gl_FragCoord.xy + fract(u_Time)) - 0.5) / 255.0;
     fragColor = vec4(clamp(col + dither, 0.0, 1.0), u_Alpha);

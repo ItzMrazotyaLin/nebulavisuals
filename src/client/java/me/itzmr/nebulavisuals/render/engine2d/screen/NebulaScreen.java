@@ -83,13 +83,24 @@ public abstract class NebulaScreen extends Screen {
     }
 
     /**
-     * Единый адаптивный масштаб для экранов ClickGUI с учётом настройки ClickGUI Scale.
+     * Единый адаптивный масштаб для экранов ClickGUI, меню и модальных окон с учётом настройки ClickGUI Scale
+     * и сохранением читаемого минимального порога на малых окнах (например 854x480).
      */
     public static float computeEffectiveUiScale(int fbW, int fbH, boolean clampForModalWindow) {
-        float baseScale = computeHudBaseScale(fbW, fbH);
-        float desiredScale = baseScale * ClientSettings.getClickGuiScale();
+        float desktopScale = Math.min(fbW / 1920.0f, fbH / 1080.0f);
+        float viewportFitScale = Math.clamp(
+                Math.min(Math.max(1.0f, fbW - 28.0f) / 760.0f, Math.max(1.0f, fbH - 28.0f) / 440.0f),
+                0.55f,
+                1.0f
+        );
+        float baseScale = Math.max(desktopScale, viewportFitScale);
+        float desiredScale = Math.max(0.55f, baseScale * ClientSettings.getClickGuiScale());
         if (clampForModalWindow) {
-            float maxSafeScale = Math.max(0.55f, Math.min(fbW / 460.0f, fbH / 340.0f));
+            float maxSafeScale = Math.clamp(
+                    Math.min(Math.max(1.0f, fbW - 28.0f) / 640.0f, Math.max(1.0f, fbH - 28.0f) / 400.0f),
+                    0.55f,
+                    2.0f
+            );
             return Math.min(desiredScale, maxSafeScale);
         }
         return desiredScale;

@@ -123,7 +123,6 @@ public final class TargetEspRenderer {
             case "Satellites" -> renderSatellitesMode(spheres, batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
             case "Gyroscope" -> renderGyroscopeMode(batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
             case "Shockwave" -> renderShockwaveMode(batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
-            case "Phantom Box" -> renderPhantomBoxMode(spheres, batch3D, scaleAnim, size, accent, accentBright, accentSecondary);
             default -> renderOrbsMode(spheres, scaleAnim, size, accent, accentBright, accentSecondary);
         }
     }
@@ -458,51 +457,6 @@ public final class TargetEspRenderer {
                     2.2f * (0.65f + 0.35f * fade),
                     BlendMode.ADDITIVE
             );
-        }
-    }
-
-    private static void renderPhantomBoxMode(SphereBatch3D spheres, RenderBatch3D batch3D,
-                                             float scaleAnim, float size,
-                                             int accent, int accentBright, int accentSecondary) {
-        float breath = 0.045f * (float) Math.sin(animTime * 3.4f);
-        float pulseScale = 1.0f + breath - hurtAnim * 0.20f;
-        double hurtY = hurtAnim * 0.10 * cachedHeight;
-
-        double halfW = Math.max(0.35f, cachedWidth * 0.68f) * size * scaleAnim * pulseScale;
-        double minX = cachedX - halfW;
-        double maxX = cachedX + halfW;
-        double minZ = cachedZ - halfW;
-        double maxZ = cachedZ + halfW;
-        double minY = cachedY + hurtY * 0.6;
-        double maxY = cachedY + cachedHeight * (0.86 + 0.14 * scaleAnim) + (breath - hurtAnim * 0.14) * cachedHeight;
-
-        double armXZ = halfW * (0.34 + hurtAnim * 0.08);
-        double armY = Math.min(0.32, (maxY - minY) * (0.21 + hurtAnim * 0.05));
-
-        int mainCol = ColorUtil.lerp(accent, accentBright, 0.30f + 0.70f * hurtAnim);
-        int glowCol = ColorUtil.withAlpha(accentSecondary, fadeAlpha * (0.34f + 0.25f * hurtAnim));
-        int coreCol = ColorUtil.withAlpha(mainCol, fadeAlpha * 0.96f);
-        float glowW = 4.8f + hurtAnim * 1.4f;
-        float coreW = 2.0f + hurtAnim * 0.9f;
-
-        double[][] corners = {
-                {minX, minY, minZ, +1, +1, +1},
-                {maxX, minY, minZ, -1, +1, +1},
-                {minX, minY, maxZ, +1, +1, -1},
-                {maxX, minY, maxZ, -1, +1, -1},
-                {minX, maxY, minZ, +1, -1, +1},
-                {maxX, maxY, minZ, -1, -1, +1},
-                {minX, maxY, maxZ, +1, -1, -1},
-                {maxX, maxY, maxZ, -1, -1, -1}
-        };
-
-        for (double[] c : corners) {
-            double x = c[0], y = c[1], z = c[2];
-            double dx = c[3] * armXZ, dy = c[4] * armY, dz = c[5] * armXZ;
-            drawCornerBracket(batch3D, x, y, z, dx, dy, dz, glowCol, glowW);
-            drawCornerBracket(batch3D, x, y, z, dx, dy, dz, coreCol, coreW);
-            spheres.drawSphere(x, y, z, (0.022f + 0.012f * hurtAnim) * size * scaleAnim,
-                    ColorUtil.withAlpha(accentBright, fadeAlpha * 0.85f), 1.0f, BlendMode.ADDITIVE);
         }
     }
 

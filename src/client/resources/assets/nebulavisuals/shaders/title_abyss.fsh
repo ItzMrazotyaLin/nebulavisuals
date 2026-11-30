@@ -6,6 +6,7 @@ out vec4 fragColor;
 uniform float u_Time;
 uniform vec2 u_Resolution;
 uniform vec3 u_AccentColor;
+uniform float u_LightMix;
 uniform float u_Alpha;
 
 float hash12(vec2 p) {
@@ -53,15 +54,16 @@ void main() {
     float aspect = u_Resolution.x / max(u_Resolution.y, 1.0);
     vec2 uv = (vTexCoord - 0.5) * vec2(aspect, 1.0);
 
-    // Минималистичный глубокий чёрно-фиолетовый космос
-    vec3 abyssBlack = vec3(0.016, 0.012, 0.031);
-    vec3 abyssViolet = vec3(0.052, 0.031, 0.098);
+    // Минималистичный глубокий космос, тонированный выбранным Menu Accent
+    vec3 acc = clamp(u_AccentColor, 0.0, 1.0);
+    vec3 abyssBlack = mix(vec3(0.012, 0.013, 0.020), acc * 0.06, 0.75);
+    vec3 abyssTone = mix(vec3(0.025, 0.028, 0.044), acc * 0.18, 0.88);
     float centerGlow = exp(-dot(uv * vec2(0.85, 1.15), uv * vec2(0.85, 1.15)) * 1.4);
-    vec3 col = mix(abyssBlack, abyssViolet, centerGlow * 0.85);
+    vec3 col = mix(abyssBlack, abyssTone, centerGlow * 0.92);
 
     // Тончайшая звёздная пыль с медленным параллаксом
     float mist = valueNoise(uv * 2.5 + vec2(u_Time * 0.009, -u_Time * 0.007));
-    col += mix(vec3(0.06, 0.03, 0.12), u_AccentColor * 0.14, 0.35) * smoothstep(0.35, 0.90, mist) * 0.45;
+    col += acc * 0.15 * smoothstep(0.32, 0.90, mist) * 0.58;
 
     vec2 p1 = uv + vec2(u_Time * 0.0014, u_Time * 0.0007);
     vec2 p2 = uv + vec2(u_Time * 0.0030, -u_Time * 0.0012);
@@ -71,8 +73,17 @@ void main() {
     float d2 = dustLayer(p2, 11.5, 0.24, u_Time, 8.3) * 0.65;
     float d3 = dustLayer(p3, 6.8, 0.14, u_Time, 15.9) * 0.85;
 
-    vec3 dustTint = mix(vec3(0.76, 0.72, 0.92), clamp(u_AccentColor * 0.5 + 0.5, 0.0, 1.0), 0.24);
+    vec3 dustTint = mix(vec3(0.84, 0.86, 0.96), clamp(acc * 0.55 + 0.45, 0.0, 1.0), 0.55);
     col += dustTint * (d1 + d2 + d3);
+
+    if (u_LightMix > 0.001) {
+        vec3 bgWhite = vec3(0.95, 0.96, 0.98);
+        float nebulaMask = smoothstep(0.20, 0.88, mist) * 0.95 + (1.0 - centerGlow) * 0.18;
+        vec3 colLight = mix(bgWhite, acc * 0.85, clamp(nebulaMask * 0.65, 0.0, 0.75));
+        vec3 dustAccent = acc * 0.76;
+        colLight = mix(colLight, dustAccent, clamp((d1 + d2 + d3) * 0.52, 0.0, 0.70));
+        col = mix(col, colLight, clamp(u_LightMix, 0.0, 1.0));
+    }
 
     float dither = (hash12(gl_FragCoord.xy + fract(u_Time)) - 0.5) / 255.0;
     fragColor = vec4(clamp(col + dither, 0.0, 1.0), u_Alpha);

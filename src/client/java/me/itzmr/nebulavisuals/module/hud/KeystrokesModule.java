@@ -24,7 +24,7 @@ public class KeystrokesModule extends HudModule {
     );
 
     public KeystrokesModule() {
-        super("Keystrokes", "Minimalist frosted glass WASD, mouse & CPS indicator", false, 10.0f, 110.0f);
+        super("Keystrokes", "Minimalist frosted glass WASD, mouse & CPS indicator", false, 0.005f, 0.140f);
         addSettings(
                 showMouse,
                 showSpace,

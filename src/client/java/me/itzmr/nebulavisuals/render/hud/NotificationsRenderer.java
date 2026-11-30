@@ -2,6 +2,7 @@ package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.NotificationsHudModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -294,12 +295,11 @@ public final class NotificationsRenderer {
         float anchorW = (compact ? MIN_COMPACT_WIDTH : MIN_DEFAULT_WIDTH) * hudScale;
         float anchorH = baseAnchorH * hudScale;
 
-        float maxX = Math.max(HudGlassHelper.MARGIN_EDGE, canvasW - anchorW - HudGlassHelper.MARGIN_EDGE);
-        float maxY = Math.max(HudGlassHelper.MARGIN_EDGE, canvasH - anchorH - HudGlassHelper.MARGIN_EDGE);
-        float targetX = Math.clamp(module.getHudX(), HudGlassHelper.MARGIN_EDGE, maxX);
-        float targetY = Math.clamp(module.getHudY(), HudGlassHelper.MARGIN_EDGE, maxY);
+        boolean viewportChanged = module.checkViewportChanged(canvasW, canvasH);
+        float targetX = module.resolveCanvasX(canvasW, anchorW, HudGlassHelper.MARGIN_EDGE);
+        float targetY = module.resolveCanvasY(canvasH, anchorH, HudGlassHelper.MARGIN_EDGE);
 
-        boolean interactive = HudGlassHelper.isInteractive(module);
+        boolean interactive = viewportChanged || HudGlassHelper.isInteractive(module);
         smoothX = HudGlassHelper.resolveAxisPosition(targetX, smoothX, interactive, dt);
         smoothY = HudGlassHelper.resolveAxisPosition(targetY, smoothY, interactive, dt);
         module.updateRenderedBounds(smoothX, smoothY, anchorW, anchorH);
@@ -492,7 +492,9 @@ public final class NotificationsRenderer {
                 iconBoxY + iconBoxSize * 0.5f,
                 12.5f * scale,
                 0.0f,
-                ColorUtil.withAlpha(ColorUtil.lerp(typeColor, 0xFFFFFFFF, 0.25f), alpha)
+                ThemeManager.isLight()
+                        ? ThemeManager.accentForText(typeColor, alpha)
+                        : ColorUtil.withAlpha(ColorUtil.lerp(typeColor, 0xFFFFFFFF, 0.25f), alpha)
         );
 
         float textX = iconBoxX + iconBoxSize + 8.0f * scale;
@@ -503,9 +505,9 @@ public final class NotificationsRenderer {
         float titleY = y + (h - 2.0f * scale - blockH) * 0.5f;
         float descY = titleY + FontRenderer.getHeight(titleSize) + 2.0f * scale;
 
-        FontRenderer.drawText(batch, toast.title, textX, titleY, titleSize, ColorUtil.argb((int) (245.0f * alpha), 243, 244, 246));
+        FontRenderer.drawText(batch, toast.title, textX, titleY, titleSize, ThemeManager.textPrimary(alpha));
         if (!toast.description.isEmpty()) {
-            FontRenderer.drawText(batch, toast.description, textX, descY, descSize, ColorUtil.argb((int) (210.0f * alpha), 192, 198, 208));
+            FontRenderer.drawText(batch, toast.description, textX, descY, descSize, ThemeManager.textSecondary(alpha));
         }
 
         drawProgressBar(batch, x, y, w, h, scale, alpha, remainingRatio, typeColor, 8.0f);
@@ -532,14 +534,16 @@ public final class NotificationsRenderer {
                 iconCenterY,
                 iconSize,
                 0.0f,
-                ColorUtil.withAlpha(ColorUtil.lerp(typeColor, 0xFFFFFFFF, 0.25f), alpha)
+                ThemeManager.isLight()
+                        ? ThemeManager.accentForText(typeColor, alpha)
+                        : ColorUtil.withAlpha(ColorUtil.lerp(typeColor, 0xFFFFFFFF, 0.25f), alpha)
         );
 
         float textX = x + padX + iconSize + 6.0f * scale;
         float textSize = 10.0f * scale;
         float textY = y + (h - 2.0f * scale - FontRenderer.getHeight(textSize)) * 0.5f;
         String line = buildCompactLine(toast);
-        FontRenderer.drawText(batch, line, textX, textY, textSize, ColorUtil.argb((int) (242.0f * alpha), 243, 244, 246));
+        FontRenderer.drawText(batch, line, textX, textY, textSize, ThemeManager.textPrimary(alpha));
 
         drawProgressBar(batch, x, y, w, h, scale, alpha, remainingRatio, typeColor, 6.0f);
     }
@@ -551,7 +555,7 @@ public final class NotificationsRenderer {
         float barH = 1.8f * scale;
         float barX = x + barMarginX;
         float barY = y + h - barH - 2.0f * scale;
-        batch.drawRoundedRect(barX, barY, barW, barH, barH * 0.5f, ColorUtil.argb((int) (45.0f * alpha), 255, 255, 255));
+        batch.drawRoundedRect(barX, barY, barW, barH, barH * 0.5f, ThemeManager.trackBg(1.1f * alpha));
         float fillW = barW * Math.clamp(remainingRatio, 0.0f, 1.0f);
         if (fillW > barH * 0.5f) {
             batch.drawRoundedRect(barX, barY, Math.max(barH, fillW), barH, barH * 0.5f, ColorUtil.withAlpha(color, 0.92f * alpha));
@@ -559,10 +563,11 @@ public final class NotificationsRenderer {
     }
 
     private static int resolveTypeColor(NotificationType type, int accent) {
+        float lightMix = ThemeManager.getLightMix();
         return switch (type) {
-            case WARNING -> 0xFFF59E0B;
-            case MODULE_ON -> ColorUtil.lerp(accent, 0xFF34D399, 0.45f);
-            case MODULE_OFF -> 0xFF9CA3AF;
+            case WARNING -> ColorUtil.lerp(0xFFF59E0B, 0xFFD97706, lightMix);
+            case MODULE_ON -> ColorUtil.lerp(accent, ColorUtil.lerp(0xFF34D399, 0xFF059669, lightMix), 0.45f);
+            case MODULE_OFF -> ColorUtil.lerp(0xFF9CA3AF, 0xFF71717A, lightMix);
             case CONFIG, INFO -> accent;
         };
     }

@@ -23,7 +23,7 @@ import java.util.Random;
  * {@code Sparks}, {@code Petals}) в радиусе до {@code 60} блоков от игрока с режимами {@code Accent} и {@code Rainbow}.
  */
 public final class WorldParticleRenderer {
-    private static final int MAX_PARTICLES = 400;
+    private static final int MAX_PARTICLES = 1500;
     private static final double MAX_RADIUS = 60.0;
     private static final double SPAWN_MAX_RADIUS = 58.5;
     private static final double MAX_RADIUS_SQ = MAX_RADIUS * MAX_RADIUS;

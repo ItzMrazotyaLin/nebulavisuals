@@ -4,6 +4,7 @@ import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.optimization.UnfocusModeModule;
 import me.itzmr.nebulavisuals.module.utilities.NoRenderModule;
 import org.lwjgl.glfw.GLFW;
+import org.objectweb.asm.Opcodes;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
 import me.itzmr.nebulavisuals.render.hud.ArmorRenderer;
 import me.itzmr.nebulavisuals.render.hud.CooldownsRenderer;
@@ -13,18 +14,26 @@ import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
 import me.itzmr.nebulavisuals.render.hud.PotionsRenderer;
 import me.itzmr.nebulavisuals.render.hud.TargetHudRenderer;
 import me.itzmr.nebulavisuals.render.hud.WatermarkRenderer;
+import me.itzmr.nebulavisuals.render.visuals.AtmosphereSaturationRenderer;
 import me.itzmr.nebulavisuals.render.visuals.MotionBlurRenderer;
+import me.itzmr.nebulavisuals.render.visuals.SixteenBitRenderer;
+import me.itzmr.nebulavisuals.render.visuals.TntTimerRenderer;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.entry.RegistryEntry;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -36,6 +45,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class GameRendererMixin {
     @Shadow @Final private MinecraftClient client;
 
+    @Inject(method = "render", at = @At("HEAD"), require = 0)
+    private void nebulavisuals$applyRetroLagPacing(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+        SixteenBitRenderer.applyLagSimulation(this.client);
+    }
+
     @Inject(
             method = "render",
             at = @At(
@@ -46,6 +60,8 @@ public class GameRendererMixin {
     )
     private void nebulavisuals$renderMotionBlurAfterWorld(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
         MotionBlurRenderer.render(this.client);
+        AtmosphereSaturationRenderer.render(this.client);
+        SixteenBitRenderer.render(this.client);
     }
 
     @Inject(
@@ -72,6 +88,7 @@ public class GameRendererMixin {
     private void nebulavisuals$renderCustomHud(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
         HudEditor.beginFrame(this.client);
         me.itzmr.nebulavisuals.render.visuals.PredictionsRenderer.renderFlightBadgeOverlay(this.client);
+        TntTimerRenderer.renderOverlays(this.client);
         me.itzmr.nebulavisuals.render.hud.CrosshairRenderer.render(this.client);
         WatermarkRenderer.render(this.client);
         TargetHudRenderer.render(this.client);
@@ -123,6 +140,65 @@ public class GameRendererMixin {
             if (handle != 0L && GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) {
                 ci.cancel();
             }
+        }
+    }
+
+    @Redirect(
+            method = {"tick", "renderWorld"},
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/network/ClientPlayerEntity;getEffectFadeFactor(Lnet/minecraft/registry/entry/RegistryEntry;F)F"
+            ),
+            require = 0
+    )
+    private float nebulavisuals$cancelNauseaWobble(
+            ClientPlayerEntity player, RegistryEntry<StatusEffect> effect, float tickDelta) {
+        NoRenderModule noRender = ModuleManager.getNoRenderModule();
+        if (noRender != null && noRender.shouldCancelEffects() && StatusEffects.NAUSEA.equals(effect)) {
+            return 0.0f;
+        }
+        return player.getEffectFadeFactor(effect, tickDelta);
+    }
+
+    @Redirect(
+            method = {"tick", "renderWorld"},
+            at = @At(
+                    value = "FIELD",
+                    target = "Lnet/minecraft/client/network/ClientPlayerEntity;nauseaIntensity:F",
+                    opcode = Opcodes.GETFIELD
+            ),
+            require = 0
+    )
+    private float nebulavisuals$cancelPortalShakeIntensity(ClientPlayerEntity player) {
+        NoRenderModule noRender = ModuleManager.getNoRenderModule();
+        if (noRender != null && noRender.shouldCancelPortalShake()) {
+            return 0.0f;
+        }
+        return player.nauseaIntensity;
+    }
+
+    @Redirect(
+            method = "renderWorld",
+            at = @At(
+                    value = "FIELD",
+                    target = "Lnet/minecraft/client/network/ClientPlayerEntity;lastNauseaIntensity:F",
+                    opcode = Opcodes.GETFIELD
+            ),
+            require = 0
+    )
+    private float nebulavisuals$cancelPortalShakeLastIntensity(ClientPlayerEntity player) {
+        NoRenderModule noRender = ModuleManager.getNoRenderModule();
+        if (noRender != null && noRender.shouldCancelPortalShake()) {
+            return 0.0f;
+        }
+        return player.lastNauseaIntensity;
+    }
+
+    @Inject(method = "getSkyDarkness", at = @At("HEAD"), cancellable = true, require = 0)
+    private void nebulavisuals$cancelDarknessSkyEffect(float tickProgress, CallbackInfoReturnable<Float> cir) {
+        NoRenderModule noRender = ModuleManager.getNoRenderModule();
+        if (noRender != null && noRender.shouldCancelEffects()) {
+            cir.setReturnValue(0.0f);
         }
     }
 }

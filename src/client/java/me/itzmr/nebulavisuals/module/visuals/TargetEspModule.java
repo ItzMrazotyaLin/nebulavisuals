@@ -11,14 +11,14 @@ import java.util.List;
 /**
  * 3D-маркер цели (TargetESP) в категории Visuals:
  * базовые режимы ({@code Orbs}, {@code Ring}, {@code Spirals}, {@code Halo}, {@code Frame})
- * и расширенные 3D-режимы ({@code Satellites}, {@code Gyroscope}, {@code Shockwave}, {@code Phantom Box}).
+ * и расширенные 3D-режимы ({@code Satellites}, {@code Gyroscope}, {@code Shockwave}).
  */
 public class TargetEspModule extends VisualModule {
     public final ModeSetting mode = new ModeSetting(
             "Mode",
             "TargetESP 3D rendering style",
             "Orbs",
-            List.of("Orbs", "Ring", "Spirals", "Halo", "Frame", "Satellites", "Gyroscope", "Shockwave", "Phantom Box")
+            List.of("Orbs", "Ring", "Spirals", "Halo", "Frame", "Satellites", "Gyroscope", "Shockwave")
     );
     public final SliderSetting speed = new SliderSetting(
             "Speed",

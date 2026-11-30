@@ -66,7 +66,7 @@ public final class ConfigManager {
             "accentColor", "accentHue", "accentSat", "accentBri",
             "clickGuiScale", "uiOpacity", "blurStrength", "animationSpeed"
     );
-    private static final Set<String> EXPECTED_HUD_KEYS = Set.of("x", "y", "scale");
+    private static final Set<String> EXPECTED_HUD_KEYS = Set.of("relX", "relY", "scale");
     private static final Set<String> EXPECTED_COLOR_KEYS = Set.of("argb", "hex", "rainbow");
 
     private static final Logger LOGGER = LoggerFactory.getLogger("NebulaConfig");
@@ -717,6 +717,12 @@ public final class ConfigManager {
                 if (!posObj.get(hk).isJsonPrimitive() || !posObj.getAsJsonPrimitive(hk).isNumber()) {
                     return true;
                 }
+                if (!"scale".equals(hk)) {
+                    double v = posObj.get(hk).getAsDouble();
+                    if (v < 0.0 || v > 1.0) {
+                        return true;
+                    }
+                }
             }
         }
         if (!hudObj.keySet().equals(expectedHudNames)) {
@@ -847,12 +853,12 @@ public final class ConfigManager {
         }
         root.add("settings", settingsObj);
 
-        // 2. Координаты и индивидуальный масштаб всех HUD-элементов (включая выключенные)
+        // 2. Относительные координаты (0.0 .. 1.0) и масштаб всех HUD-элементов (включая выключенные)
         JsonObject hudObj = new JsonObject();
         for (HudModule hm : ModuleManager.getHudModules()) {
             JsonObject pos = new JsonObject();
-            pos.addProperty("x", useDefaults ? hm.getDefaultX() : hm.getHudX());
-            pos.addProperty("y", useDefaults ? hm.getDefaultY() : hm.getHudY());
+            pos.addProperty("relX", useDefaults ? hm.getDefaultRelX() : hm.getRelX());
+            pos.addProperty("relY", useDefaults ? hm.getDefaultRelY() : hm.getRelY());
             pos.addProperty("scale", useDefaults ? hm.getDefaultHudScale() : hm.getHudScale());
             hudObj.add(hm.getName(), pos);
         }
@@ -938,16 +944,41 @@ public final class ConfigManager {
                 }
             }
 
-            // 2. Позиции и индивидуальный масштаб всех HUD-модулей (включая выключенные)
+            // 2. Позиции (relX/relY с миграцией старых x/y) и масштаб всех HUD-модулей
             if (root.has("hud") && root.get("hud").isJsonObject()) {
                 JsonObject hudObj = root.getAsJsonObject("hud");
+                float maxLegacyX = 0.0f;
+                float maxLegacyY = 0.0f;
+                for (String key : hudObj.keySet()) {
+                    JsonElement el = hudObj.get(key);
+                    if (el != null && el.isJsonObject()) {
+                        JsonObject p = el.getAsJsonObject();
+                        if (p.has("x") && p.get("x").isJsonPrimitive() && p.getAsJsonPrimitive("x").isNumber()) {
+                            maxLegacyX = Math.max(maxLegacyX, p.get("x").getAsFloat());
+                        }
+                        if (p.has("y") && p.get("y").isJsonPrimitive() && p.getAsJsonPrimitive("y").isNumber()) {
+                            maxLegacyY = Math.max(maxLegacyY, p.get("y").getAsFloat());
+                        }
+                    }
+                }
+                float fileRefW = maxLegacyX > 854.0f ? 1920.0f : 854.0f;
+                float fileRefH = maxLegacyY > 480.0f ? 1080.0f : 480.0f;
+
                 for (HudModule hm : ModuleManager.getHudModules()) {
                     JsonObject posObj = findIgnoreCaseObject(hudObj, hm.getName());
                     if (posObj != null) {
-                        if (posObj.has("x") && posObj.has("y")
+                        if (posObj.has("relX") && posObj.has("relY")
+                                && posObj.get("relX").isJsonPrimitive() && posObj.getAsJsonPrimitive("relX").isNumber()
+                                && posObj.get("relY").isJsonPrimitive() && posObj.getAsJsonPrimitive("relY").isNumber()) {
+                            hm.setRelativePosition(posObj.get("relX").getAsFloat(), posObj.get("relY").getAsFloat());
+                        } else if (posObj.has("x") && posObj.has("y")
                                 && posObj.get("x").isJsonPrimitive() && posObj.getAsJsonPrimitive("x").isNumber()
                                 && posObj.get("y").isJsonPrimitive() && posObj.getAsJsonPrimitive("y").isNumber()) {
-                            hm.setHudPosition(posObj.get("x").getAsFloat(), posObj.get("y").getAsFloat());
+                            float oldX = posObj.get("x").getAsFloat();
+                            float oldY = posObj.get("y").getAsFloat();
+                            float normX = oldX > fileRefW * 0.65f ? oldX / Math.max(1.0f, fileRefW - 140.0f) : oldX / fileRefW;
+                            float normY = oldY > fileRefH * 0.70f ? oldY / Math.max(1.0f, fileRefH - 42.0f) : oldY / fileRefH;
+                            hm.setRelativePosition(normX, normY);
                         }
                         if (posObj.has("scale") && posObj.get("scale").isJsonPrimitive()
                                 && posObj.getAsJsonPrimitive("scale").isNumber()) {
@@ -962,6 +993,7 @@ public final class ConfigManager {
             // 3. Состояние и настройки всех модулей
             if (root.has("modules") && root.get("modules").isJsonObject()) {
                 JsonObject modulesObj = root.getAsJsonObject("modules");
+                modulesObj.keySet().removeIf(k -> "Carambit".equalsIgnoreCase(k));
                 for (VisualModule m : ModuleManager.getModules()) {
                     JsonObject modObj = findIgnoreCaseObject(modulesObj, m.getName());
                     if (modObj == null && "Predictions".equals(m.getName())) {
@@ -1094,7 +1126,9 @@ public final class ConfigManager {
                         case "Palette" -> "Rainbow";
                         case "Crystals" -> "Gyroscope";
                         case "Pentagram" -> "Shockwave";
-                        case "Crown" -> "Phantom Box";
+                        case "Crown", "Phantom Box" -> "Orbs";
+                        case "Fall & Fade" -> "Ragdoll Launch";
+                        case "Ascension" -> "Soul Rise";
                         default -> ms.getDefaultValue();
                     };
                     ms.setValue(ms.getModes().contains(mapped) ? mapped : ms.getDefaultValue());

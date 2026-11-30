@@ -51,6 +51,7 @@ public class KawaseBlur implements AutoCloseable {
     private int pongFbo = 0;
     private int pongTex = 0;
     private int lastLightTex = 0;
+    private volatile boolean pendingInvalidate = false;
 
     public KawaseBlur() {
         RenderSystem.assertOnRenderThread();
@@ -112,12 +113,34 @@ public class KawaseBlur implements AutoCloseable {
     }
 
     /**
+     * Полностью сбрасывает кэшированные FBO и текстуры размытия (например, при смене темы Light/Dark),
+     * чтобы исключить просвечивание старых кадров предыдущей темы.
+     */
+    public void invalidate() {
+        pendingInvalidate = true;
+        if (RenderSystem.isOnRenderThread()) {
+            stateBackup.push();
+            try {
+                deleteFbos();
+                this.width = 0;
+                this.height = 0;
+                this.fboWidth = 0;
+                this.fboHeight = 0;
+                pendingInvalidate = false;
+            } finally {
+                stateBackup.pop();
+            }
+        }
+    }
+
+    /**
      * Выделяет строго 2 статических ping-pong FBO (/4 от разрешения экрана) и read-FBO для блита.
      * Пересоздаёт буферы ТОЛЬКО при реальном изменении {@code screenWidth} или {@code screenHeight}.
      */
     public void ensureCapacity(int screenWidth, int screenHeight, int iterations) {
         if (screenWidth <= 0 || screenHeight <= 0 || !RenderSystem.isOnRenderThread()) return;
-        if (this.width == screenWidth && this.height == screenHeight
+        if (!pendingInvalidate
+                && this.width == screenWidth && this.height == screenHeight
                 && pingFbo != 0 && pongFbo != 0 && blitReadFbo != 0
                 && GL11.glIsTexture(pingTex) && GL11.glIsTexture(pongTex)) {
             return;
@@ -132,11 +155,13 @@ public class KawaseBlur implements AutoCloseable {
 
     private void ensureCapacityLocked(int screenWidth, int screenHeight) {
         if (screenWidth <= 0 || screenHeight <= 0) return;
-        if (this.width == screenWidth && this.height == screenHeight
+        if (!pendingInvalidate
+                && this.width == screenWidth && this.height == screenHeight
                 && pingFbo != 0 && pongFbo != 0 && blitReadFbo != 0
                 && GL11.glIsTexture(pingTex) && GL11.glIsTexture(pongTex)) {
             return;
         }
+        pendingInvalidate = false;
 
         deleteFbos();
 
@@ -161,6 +186,15 @@ public class KawaseBlur implements AutoCloseable {
             deleteFbos();
             return;
         }
+
+        // Очищаем свежесозданные ping/pong буферы от мусорных пикселей VRAM предыдущих экранов (SplashOverlay и т.д.)
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        GL11.glColorMask(true, true, true, true);
+        GL11.glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pingFbo);
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pongFbo);
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
 
         lastLightTex = pongTex;
     }

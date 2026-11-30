@@ -104,9 +104,14 @@ public class PlayerListHudMixin implements PlayerListHudAccess {
         float uiScale = NebulaScreen.computeHudBaseScale(fbW, fbH);
         float guiScale = Math.max(1.0f, (float) this.client.getWindow().getScaleFactor());
 
-        float wmTopScaled = watermark.getLastRenderedY() * uiScale / guiScale;
-        float wmBottomScaled = (watermark.getLastRenderedY() + watermark.getLastHeight()) * uiScale / guiScale;
-        if (watermark.getHudY() < 45.0f || wmTopScaled < 45.0f) {
+        float canvasH = fbH / uiScale;
+        float wmH = watermark.getLastHeight() > 1.0f ? watermark.getLastHeight() : 28.0f * watermark.getHudScale();
+        float wmCanvasY = watermark.getLastWidth() > 1.0f
+                ? watermark.getLastRenderedY()
+                : watermark.resolveCanvasY(canvasH, wmH, 8.0f);
+        float wmTopScaled = wmCanvasY * uiScale / guiScale;
+        float wmBottomScaled = (wmCanvasY + wmH) * uiScale / guiScale;
+        if (wmCanvasY < 45.0f || wmTopScaled < 45.0f) {
             return Math.max(0.0f, (wmBottomScaled + 6.0f) - 10.0f);
         }
         return 0.0f;

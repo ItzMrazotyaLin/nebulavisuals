@@ -10,6 +10,7 @@ import me.itzmr.nebulavisuals.render.engine3d.RenderBatch3D;
 import me.itzmr.nebulavisuals.render.engine3d.SphereBatch3D;
 import me.itzmr.nebulavisuals.util.EntityVisibilityUtil;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
@@ -18,6 +19,7 @@ import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.entity.EntityRenderManager;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
@@ -38,9 +40,12 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerSkinType;
 import net.minecraft.entity.player.SkinTextures;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ColorHelper;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
+import net.minecraft.util.shape.VoxelShape;
 import org.itzmr.nebulavisuals.mixin.client.LivingEntityRendererAccessor;
 
 import java.util.ArrayList;
@@ -66,8 +71,11 @@ public final class KillEffectsRenderer {
 
     // --- Анимации моделей игроков / мобов ---
     private static final List<CorpseEffect> CORPSES = new ArrayList<>();
+    private static final List<PoofSuppressZone> POOF_ZONES = new ArrayList<>();
     private static final Set<Integer> DEAD_TRACKED = new HashSet<>();
     private static final Random RANDOM = new Random();
+
+    private record PoofSuppressZone(double x, double minY, double maxY, double z, long expireNs) {}
 
     private static ClientWorld lastWorld = null;
     private static int tickCounter = 0;
@@ -145,6 +153,90 @@ public final class KillEffectsRenderer {
 
     private KillEffectsRenderer() {}
 
+    public static boolean shouldSuppressVanillaDeathFall(LivingEntityRenderState state) {
+        KillEffectsModule module = ModuleManager.getKillEffectsModule();
+        if (module == null || !module.isEnabled() || !module.isCorpseModelMode()) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(module.onlyPlayers.getValue()) && !(state instanceof PlayerEntityRenderState)) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Полностью скрывает ванильную умирающую сущность (модель, тень и тинт) для 3D-режимов с моделью.
+     */
+    public static boolean shouldHideVanillaDeathEntity(Entity entity) {
+        if (!(entity instanceof LivingEntity living)) {
+            return false;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || entity == client.player || living.isSpectator()) {
+            return false;
+        }
+        KillEffectsModule module = ModuleManager.getKillEffectsModule();
+        if (module == null || !module.isEnabled() || !module.isCorpseModelMode()) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(module.onlyPlayers.getValue()) && !(living instanceof PlayerEntity)) {
+            return false;
+        }
+        if (!living.isDead() && living.deathTime <= 0 && living.getHealth() > 0.0f) {
+            return false;
+        }
+        if (!EntityVisibilityUtil.canRenderVisualsOn(living)) {
+            return false;
+        }
+        if (living.squaredDistanceTo(client.player) <= TRIGGER_RANGE_SQ && DEAD_TRACKED.add(living.getId())) {
+            triggerEffect(client, living, module.mode.getValue(), System.nanoTime());
+        }
+        return true;
+    }
+
+    /**
+     * Подавляет ванильные частицы смерти {@code ParticleTypes.POOF} рядом с погибшей сущностью в 3D-режимах модели.
+     */
+    public static boolean shouldSuppressPoofParticle(double px, double py, double pz) {
+        KillEffectsModule module = ModuleManager.getKillEffectsModule();
+        if (module == null || !module.isEnabled() || !module.isCorpseModelMode()) {
+            return false;
+        }
+        long now = System.nanoTime();
+        Iterator<PoofSuppressZone> it = POOF_ZONES.iterator();
+        while (it.hasNext()) {
+            PoofSuppressZone z = it.next();
+            if (now >= z.expireNs) {
+                it.remove();
+                continue;
+            }
+            double clampedY = MathHelper.clamp(py, z.minY, z.maxY);
+            double dx = px - z.x;
+            double dy = py - clampedY;
+            double dz = pz - z.z;
+            if (dx * dx + dy * dy + dz * dz <= 2.25) {
+                return true;
+            }
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client != null && client.world != null && !DEAD_TRACKED.isEmpty()) {
+            boolean onlyPlayers = Boolean.TRUE.equals(module.onlyPlayers.getValue());
+            for (Integer id : DEAD_TRACKED) {
+                Entity e = client.world.getEntityById(id);
+                if (e instanceof LivingEntity living && (!onlyPlayers || living instanceof PlayerEntity)) {
+                    double clampedY = MathHelper.clamp(py, living.getY(), living.getY() + Math.max(0.8, living.getHeight()));
+                    double dx = px - living.getX();
+                    double dy = py - clampedY;
+                    double dz = pz - living.getZ();
+                    if (dx * dx + dy * dy + dz * dz <= 2.25) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     public static void onClientTick(MinecraftClient client) {
         if (client == null || client.world == null || client.player == null) {
             clearAll();
@@ -211,7 +303,6 @@ public final class KillEffectsRenderer {
         switch (mode) {
             case KillEffectsModule.MODE_LIGHTNING -> spawnLightning(x, y, z, now);
             case KillEffectsModule.MODE_PARTICLES_BURST -> spawnBurst(x, y + h * 0.52f, z, 42);
-            case KillEffectsModule.MODE_SOUL_RISE -> spawnSoulRise(x, y, z, h, now);
             case KillEffectsModule.MODE_HELIX_VORTEX -> spawnHelix(x, y, z, h, now);
             case KillEffectsModule.MODE_SHOCKWAVE_NOVA -> spawnNova(x, y, z, now);
             default -> spawnCorpseEffect(client, victim, mode, now);
@@ -320,30 +411,58 @@ public final class KillEffectsRenderer {
         }
 
         float duration = switch (mode) {
-            case KillEffectsModule.MODE_RAGDOLL_LAUNCH -> 1.45f;
-            case KillEffectsModule.MODE_ASCENSION -> 1.65f;
-            case KillEffectsModule.MODE_SHATTER_SHRINK -> 1.15f;
-            default -> 1.35f;
+            case KillEffectsModule.MODE_SOUL_RISE -> 1.75f;
+            case KillEffectsModule.MODE_SHATTER_SHRINK -> 1.25f;
+            default -> 1.80f;
         };
 
         int accentRgb = ClientSettings.getAccentColor() & 0x00FFFFFF;
         float centerOffset = Math.max(0.45f, victim.getHeight() * 0.5f);
+        float dirSign = RANDOM.nextBoolean() ? 1.0f : -1.0f;
+        float seed = RANDOM.nextFloat() * 0.45f + 0.80f;
 
-        CORPSES.add(new CorpseEffect(
+        CorpseEffect effect = new CorpseEffect(
                 victim.getX(), victim.getY(), victim.getZ(),
                 dx, dz,
                 victim.bodyYaw, centerOffset,
                 capturedRenderer, capturedModel, capturedState, capturedTexture, isPlayer,
-                mode,
-                RANDOM.nextBoolean() ? 1.0f : -1.0f,
-                RANDOM.nextFloat() * 0.4f + 0.8f,
-                accentRgb,
-                nowNs, duration
-        ));
+                mode, dirSign, seed, accentRgb, nowNs, duration
+        );
 
-        if (KillEffectsModule.MODE_SHATTER_SHRINK.equals(mode)) {
-            spawnBurst(victim.getX(), victim.getY() + centerOffset, victim.getZ(), 22);
+        if (KillEffectsModule.MODE_SOUL_RISE.equals(mode)) {
+            effect.vx = dx * 0.25;
+            effect.vy = 0.65;
+            effect.vz = dz * 0.25;
+            effect.angVelYaw = dirSign * 26.0f;
+            spawnAuraBeam(victim.getX(), victim.getY(), victim.getZ(), Math.max(0.9f, victim.getHeight()), nowNs);
+        } else if (KillEffectsModule.MODE_SHATTER_SHRINK.equals(mode)) {
+            effect.angVelYaw = dirSign * 220.0f;
+        } else {
+            // Реалистичный импульс Ragdoll Launch от удара + случайный разброс и крутящий момент
+            double hSpeed = 3.8 + RANDOM.nextDouble() * 1.9;
+            effect.vx = dx * hSpeed + (RANDOM.nextDouble() - 0.5) * 1.2;
+            effect.vy = 4.3 + RANDOM.nextDouble() * 1.6;
+            effect.vz = dz * hSpeed + (RANDOM.nextDouble() - 0.5) * 1.2;
+            effect.angVelYaw = dirSign * (240.0f + RANDOM.nextFloat() * 160.0f);
+            effect.angVelPitch = (320.0f + RANDOM.nextFloat() * 180.0f) * seed;
+            effect.angVelRoll = dirSign * (260.0f + RANDOM.nextFloat() * 150.0f);
         }
+
+        CORPSES.add(effect);
+        if (POOF_ZONES.size() >= MAX_CORPSES * 2) {
+            POOF_ZONES.remove(0);
+        }
+        POOF_ZONES.add(new PoofSuppressZone(
+                victim.getX(),
+                victim.getY(),
+                victim.getY() + Math.max(0.8f, victim.getHeight()),
+                victim.getZ(),
+                nowNs + 2_500_000_000L
+        ));
+    }
+
+    private static void spawnAuraBeam(double x, double y, double z, float height, long nowNs) {
+        spawnSoulRise(x, y, z, height, nowNs);
     }
 
     private static SkinTextures resolvePlayerSkin(MinecraftClient client, PlayerEntity player) {
@@ -394,57 +513,64 @@ public final class KillEffectsRenderer {
             float t = MathHelper.clamp(elapsed / c.durationSec, 0.0f, 1.0f);
             if (t >= 1.0f) continue;
 
+            float stepDt = c.lastStepNs == 0L ? 0.0f : MathHelper.clamp((now - c.lastStepNs) * 1.0e-9f, 0.0f, 0.05f);
+            c.lastStepNs = now;
+
             float alpha = 1.0f;
             float scale = 1.0f;
             int tintRgb = 0xFFFFFF;
-            double worldX = c.x;
-            double worldY = c.y;
-            double worldZ = c.z;
-            float extraYaw = 0.0f;
-            float pitchTilt = 0.0f;
-            float rollTilt = 0.0f;
-            float pivotCenterY = 0.0f;
+            float pivotCenterY = c.centerOffset;
+            double renderX = c.x;
+            double renderY = c.y;
+            double renderZ = c.z;
 
-            switch (c.mode) {
-                case KillEffectsModule.MODE_RAGDOLL_LAUNCH -> {
-                    float drag = 1.0f - 0.35f * t;
-                    double horiz = 4.9 * t * drag;
-                    worldX += c.knockX * horiz;
-                    worldZ += c.knockZ * horiz;
-                    double arcY = 5.4 * t - 0.5 * 13.8 * t * t;
-                    worldY += Math.max(-0.25, arcY);
-                    pivotCenterY = c.centerOffset;
-                    extraYaw = c.fallDir * 280.0f * c.speedSeed * t;
-                    pitchTilt = 520.0f * c.speedSeed * t;
-                    rollTilt = c.fallDir * 390.0f * c.speedSeed * t;
-                    float fade = t < 0.35f ? 1.0f : 1.0f - (t - 0.35f) / 0.65f;
-                    alpha = fade * fade;
+            if (KillEffectsModule.MODE_SOUL_RISE.equals(c.mode)) {
+                if (stepDt > 0.0f) {
+                    c.vy += 3.1 * stepDt;
+                    c.y += c.vy * stepDt;
+                    c.x += c.vx * stepDt * (1.0 - t * 0.6);
+                    c.z += c.vz * stepDt * (1.0 - t * 0.6);
+                    c.extraYaw += c.angVelYaw * stepDt;
                 }
-                case KillEffectsModule.MODE_ASCENSION -> {
-                    float easeOut = 1.0f - (float) Math.pow(1.0f - t, 2.4);
-                    worldY += 2.65 * easeOut;
-                    extraYaw = c.fallDir * 32.0f * t;
-                    pitchTilt = -12.0f * easeOut;
-                    float fadeIn = MathHelper.clamp(t / 0.12f, 0.0f, 1.0f);
-                    float fadeOut = t < 0.30f ? 1.0f : 1.0f - (t - 0.30f) / 0.70f;
-                    alpha = 0.74f * fadeIn * (fadeOut * fadeOut);
-                    tintRgb = ColorUtil.lerp(0xFFFFFFFF, 0xFF000000 | c.accentRgb, 0.32f) & 0x00FFFFFF;
+                double sway = Math.sin(elapsed * 3.2) * 0.14;
+                renderX = c.x - c.knockZ * sway;
+                renderZ = c.z + c.knockX * sway;
+                renderY = c.y;
+                c.pitchTilt = -10.0f * (1.0f - (float) Math.pow(1.0f - t, 2.0));
+                c.rollTilt = (float) (Math.sin(elapsed * 2.5) * 4.5);
+                float fadeIn = MathHelper.clamp(t / 0.12f, 0.0f, 1.0f);
+                float fadeOut = t < 0.35f ? 1.0f : 1.0f - (t - 0.35f) / 0.65f;
+                alpha = 0.82f * fadeIn * (fadeOut * fadeOut);
+                tintRgb = ColorUtil.lerp(0xFFFFFFFF, 0xFF000000 | c.accentRgb, 0.28f) & 0x00FFFFFF;
+            } else if (KillEffectsModule.MODE_SHATTER_SHRINK.equals(c.mode)) {
+                if (stepDt > 0.0f) {
+                    c.angVelYaw += 1180.0f * stepDt;
+                    c.extraYaw += c.angVelYaw * stepDt;
+                    c.pitchTilt = MathHelper.sin(elapsed * 14.0f) * 16.0f * t;
                 }
-                case KillEffectsModule.MODE_SHATTER_SHRINK -> {
-                    float spinEase = t * t;
-                    extraYaw = c.fallDir * 720.0f * spinEase;
-                    scale = Math.max(0.02f, 1.0f - spinEase * 0.98f);
-                    worldY += 0.18 * (1.0f - scale);
-                    alpha = 1.0f - t * t;
-                    tintRgb = ColorUtil.lerp(0xFFFFFFFF, 0xFF000000 | c.accentRgb, 0.42f * t) & 0x00FFFFFF;
+                float shrinkCurve = t * t;
+                scale = Math.max(0.02f, 1.0f - shrinkCurve * 0.96f);
+                float wobbleR = 0.12f * (float) Math.sin(t * Math.PI) * (1.0f - t * 0.4f);
+                double wobbleAng = Math.toRadians(c.extraYaw);
+                renderX = c.x + Math.cos(wobbleAng) * wobbleR;
+                renderZ = c.z + Math.sin(wobbleAng) * wobbleR;
+                renderY = c.y + 0.22 * (1.0f - scale);
+                alpha = 1.0f - t * t;
+                tintRgb = ColorUtil.lerp(0xFFFFFFFF, 0xFF000000 | c.accentRgb, 0.48f * t) & 0x00FFFFFF;
+                if (!c.shattered && t >= 0.84f) {
+                    c.shattered = true;
+                    spawnBurst(renderX, renderY + c.centerOffset * scale, renderZ, 30);
                 }
-                default -> { // Fall & Fade
-                    float fallEase = 1.0f - (float) Math.pow(1.0f - t, 3.0);
-                    rollTilt = c.fallDir * 90.0f * fallEase;
-                    worldY += 0.08 * fallEase;
-                    float fade = t < 0.25f ? 1.0f : 1.0f - (t - 0.25f) / 0.75f;
-                    alpha = fade * fade;
+            } else {
+                // Полноценная баллистическая физика Ragdoll Launch с гравитацией и коллизиями с блоками
+                if (stepDt > 0.0f) {
+                    stepRagdollPhysics(client.world, c, stepDt);
                 }
+                renderX = c.x;
+                renderY = c.y;
+                renderZ = c.z;
+                float fade = t < 0.50f ? 1.0f : 1.0f - (t - 0.50f) / 0.50f;
+                alpha = fade * fade;
             }
 
             int alphaByte = MathHelper.clamp(Math.round(alpha * 255.0f), 0, 255);
@@ -457,6 +583,15 @@ public final class KillEffectsRenderer {
                     tintRgb & 0xFF
             );
 
+            // Реальное освещение мира (block light + sky light с учётом текущего времени суток / Atmosphere)
+            BlockPos lightPos = BlockPos.ofFloored(renderX, renderY + Math.max(0.25, c.centerOffset * 0.65), renderZ);
+            int packedLight = WorldRenderer.getLightmapCoordinates(client.world, lightPos);
+            if (KillEffectsModule.MODE_SOUL_RISE.equals(c.mode)) {
+                int blockL = Math.max(6, LightmapTextureManager.getBlockLightCoordinates(packedLight));
+                int skyL = LightmapTextureManager.getSkyLightCoordinates(packedLight);
+                packedLight = LightmapTextureManager.pack(blockL, skyL);
+            }
+
             c.model.resetTransforms();
             ((EntityModel) c.model).setAngles(c.renderState);
             if (c.isPlayer && c.model instanceof PlayerEntityModel pModel) {
@@ -465,19 +600,19 @@ public final class KillEffectsRenderer {
 
             matrices.push();
             matrices.translate(
-                    Camera3D.relX(worldX),
-                    Camera3D.relY(worldY),
-                    Camera3D.relZ(worldZ)
+                    Camera3D.relX(renderX),
+                    Camera3D.relY(renderY),
+                    Camera3D.relZ(renderZ)
             );
             if (pivotCenterY != 0.0f) {
                 matrices.translate(0.0f, pivotCenterY, 0.0f);
             }
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0f - c.bodyYaw + extraYaw));
-            if (pitchTilt != 0.0f) {
-                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(pitchTilt));
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0f - c.bodyYaw + c.extraYaw));
+            if (c.pitchTilt != 0.0f) {
+                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(c.pitchTilt));
             }
-            if (rollTilt != 0.0f) {
-                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rollTilt));
+            if (c.rollTilt != 0.0f) {
+                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(c.rollTilt));
             }
             if (pivotCenterY != 0.0f) {
                 matrices.translate(0.0f, -pivotCenterY, 0.0f);
@@ -503,7 +638,7 @@ public final class KillEffectsRenderer {
             c.model.render(
                     matrices,
                     consumers.getBuffer(layer),
-                    LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                    packedLight,
                     OverlayTexture.DEFAULT_UV,
                     argb
             );
@@ -512,8 +647,90 @@ public final class KillEffectsRenderer {
         }
     }
 
+    private static void stepRagdollPhysics(ClientWorld world, CorpseEffect c, float dt) {
+        c.vy -= 18.0 * dt;
+        double airDrag = Math.exp(-0.95 * dt);
+        c.vx *= airDrag;
+        c.vz *= airDrag;
+
+        double nx = c.x + c.vx * dt;
+        if (collidesAt(world, nx, c.y + 0.08, c.z)) {
+            c.vx = -c.vx * 0.45;
+            c.angVelYaw = -c.angVelYaw * 0.6f;
+        } else {
+            c.x = nx;
+        }
+
+        double nz = c.z + c.vz * dt;
+        if (collidesAt(world, c.x, c.y + 0.08, nz)) {
+            c.vz = -c.vz * 0.45;
+            c.angVelYaw = -c.angVelYaw * 0.6f;
+        } else {
+            c.z = nz;
+        }
+
+        double ny = c.y + c.vy * dt;
+        if (collidesAt(world, c.x, ny, c.z)) {
+            if (c.vy < -1.8) {
+                c.vy = -c.vy * 0.34;
+                c.vx *= 0.72;
+                c.vz *= 0.72;
+                c.angVelPitch *= 0.65f;
+                c.angVelRoll *= 0.65f;
+            } else {
+                c.vy = 0.0;
+                double groundFriction = Math.exp(-8.5 * dt);
+                c.vx *= groundFriction;
+                c.vz *= groundFriction;
+                float spinDecay = (float) Math.exp(-8.5 * dt);
+                c.angVelYaw *= spinDecay;
+                c.angVelPitch *= spinDecay;
+                c.angVelRoll *= spinDecay;
+            }
+        } else {
+            c.y = ny;
+        }
+
+        c.extraYaw += c.angVelYaw * dt;
+        c.pitchTilt += c.angVelPitch * dt;
+        c.rollTilt += c.angVelRoll * dt;
+    }
+
+    private static boolean collidesAt(ClientWorld world, double x, double y, double z) {
+        if (world == null) {
+            return false;
+        }
+        double halfW = 0.26;
+        double height = 0.52;
+        Box probeBox = new Box(x - halfW, y, z - halfW, x + halfW, y + height, z + halfW);
+        int minX = MathHelper.floor(probeBox.minX);
+        int maxX = MathHelper.floor(probeBox.maxX);
+        int minY = MathHelper.floor(probeBox.minY);
+        int maxY = MathHelper.floor(probeBox.maxY);
+        int minZ = MathHelper.floor(probeBox.minZ);
+        int maxZ = MathHelper.floor(probeBox.maxZ);
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        for (int bx = minX; bx <= maxX; bx++) {
+            for (int by = minY; by <= maxY; by++) {
+                for (int bz = minZ; bz <= maxZ; bz++) {
+                    pos.set(bx, by, bz);
+                    BlockState state = world.getBlockState(pos);
+                    if (state.isAir()) {
+                        continue;
+                    }
+                    VoxelShape shape = state.getCollisionShape(world, pos);
+                    if (!shape.isEmpty() && shape.getBoundingBox().offset(bx, by, bz).intersects(probeBox)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private static void applyPlayerCorpsePose(PlayerEntityModel model, String mode, float t) {
-        if (KillEffectsModule.MODE_ASCENSION.equals(mode)) {
+        if (KillEffectsModule.MODE_SOUL_RISE.equals(mode)) {
             float spread = 0.25f + 0.15f * MathHelper.sin(t * (float) Math.PI);
             model.rightArm.roll += spread;
             model.rightSleeve.roll = model.rightArm.roll;
@@ -966,6 +1183,7 @@ public final class KillEffectsRenderer {
     private static void clearAll() {
         DEAD_TRACKED.clear();
         CORPSES.clear();
+        POOF_ZONES.clear();
         for (int i = 0; i < MAX_SOULS; i++) SOUL_ACTIVE[i] = false;
         for (int i = 0; i < MAX_BOLTS; i++) BOLT_ACTIVE[i] = false;
         for (int i = 0; i < MAX_BURST_PARTICLES; i++) PARTICLE_ACTIVE[i] = false;
@@ -973,18 +1191,61 @@ public final class KillEffectsRenderer {
         for (int i = 0; i < MAX_NOVAS; i++) NOVA_ACTIVE[i] = false;
     }
 
-    private record CorpseEffect(
-            double x, double y, double z,
-            double knockX, double knockZ,
-            float bodyYaw, float centerOffset,
-            LivingEntityRenderer<?, ?, ?> renderer,
-            EntityModel<?> model,
-            LivingEntityRenderState renderState,
-            Identifier texture,
-            boolean isPlayer,
-            String mode,
-            float fallDir, float speedSeed,
-            int accentRgb,
-            long startNs, float durationSec
-    ) {}
+    private static final class CorpseEffect {
+        double x;
+        double y;
+        double z;
+        double vx;
+        double vy;
+        double vz;
+        final double knockX;
+        final double knockZ;
+        final float bodyYaw;
+        final float centerOffset;
+        final LivingEntityRenderer<?, ?, ?> renderer;
+        final EntityModel<?> model;
+        final LivingEntityRenderState renderState;
+        final Identifier texture;
+        final boolean isPlayer;
+        final String mode;
+        final float fallDir;
+        final float speedSeed;
+        final int accentRgb;
+        final long startNs;
+        final float durationSec;
+        long lastStepNs = 0L;
+        float extraYaw = 0.0f;
+        float pitchTilt = 0.0f;
+        float rollTilt = 0.0f;
+        float angVelYaw = 0.0f;
+        float angVelPitch = 0.0f;
+        float angVelRoll = 0.0f;
+        boolean shattered = false;
+
+        CorpseEffect(double x, double y, double z, double knockX, double knockZ,
+                     float bodyYaw, float centerOffset,
+                     LivingEntityRenderer<?, ?, ?> renderer, EntityModel<?> model,
+                     LivingEntityRenderState renderState, Identifier texture, boolean isPlayer,
+                     String mode, float fallDir, float speedSeed, int accentRgb,
+                     long startNs, float durationSec) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.knockX = knockX;
+            this.knockZ = knockZ;
+            this.bodyYaw = bodyYaw;
+            this.centerOffset = centerOffset;
+            this.renderer = renderer;
+            this.model = model;
+            this.renderState = renderState;
+            this.texture = texture;
+            this.isPlayer = isPlayer;
+            this.mode = mode;
+            this.fallDir = fallDir;
+            this.speedSeed = speedSeed;
+            this.accentRgb = accentRgb;
+            this.startNs = startNs;
+            this.durationSec = durationSec;
+        }
+    }
 }

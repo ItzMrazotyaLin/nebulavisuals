@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.KeystrokesModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -123,13 +124,12 @@ public final class KeystrokesRenderer {
         float scaledW = TOTAL_WIDTH * hudScale;
         float scaledH = totalH * hudScale;
 
-        float maxX = Math.max(MARGIN_EDGE, canvasW - scaledW - MARGIN_EDGE);
-        float maxY = Math.max(MARGIN_EDGE, canvasH - scaledH - MARGIN_EDGE);
-        float targetX = Math.clamp(module.getHudX(), MARGIN_EDGE, maxX);
-        float targetY = Math.clamp(module.getHudY(), MARGIN_EDGE, maxY);
+        boolean viewportChanged = module.checkViewportChanged(canvasW, canvasH);
+        float targetX = module.resolveCanvasX(canvasW, scaledW, MARGIN_EDGE);
+        float targetY = module.resolveCanvasY(canvasH, scaledH, MARGIN_EDGE);
 
         boolean dragging = HudEditor.isDragging(module) || HudEditor.isResizing(module);
-        if (dragging || smoothX < 0.0f || smoothY < 0.0f) {
+        if (viewportChanged || dragging || smoothX < 0.0f || smoothY < 0.0f) {
             smoothX = targetX;
             smoothY = targetY;
         } else {
@@ -232,11 +232,11 @@ public final class KeystrokesRenderer {
             );
         }
 
-        int idleBg = ColorUtil.argb((int) (220.0f * uiOpacity * fadeAlpha), 13, 15, 18);
+        int idleBg = ThemeManager.hudCardBg(uiOpacity, fadeAlpha);
         int activeBg = ColorUtil.withAlpha(accent, (0.34f + 0.16f * uiOpacity) * fadeAlpha);
         int bgColor = ColorUtil.lerp(idleBg, activeBg, pressAnim);
 
-        int idleBorder = ColorUtil.withAlpha(0x38FFFFFF, fadeAlpha);
+        int idleBorder = ThemeManager.subtleBorder(1.4f * fadeAlpha);
         int activeBorder = ColorUtil.withAlpha(accentBright, 0.90f * fadeAlpha);
         int borderColor = ColorUtil.lerp(idleBorder, activeBorder, pressAnim);
         float borderWidth = (1.0f + 0.35f * pressAnim) * hudScale;
@@ -244,8 +244,8 @@ public final class KeystrokesRenderer {
         batch.drawRoundedRectWithOutline(x, y, w, h, cardRadius, bgColor, borderWidth, borderColor);
 
         int textColor = ColorUtil.lerp(
-                ColorUtil.withAlpha(0xFFD1D5DB, fadeAlpha),
-                ColorUtil.withAlpha(0xFFFFFFFF, fadeAlpha),
+                ThemeManager.textSecondary(fadeAlpha),
+                ThemeManager.isLight() ? ThemeManager.textPrimary(fadeAlpha) : ColorUtil.withAlpha(0xFFFFFFFF, fadeAlpha),
                 pressAnim
         );
 
@@ -267,8 +267,8 @@ public final class KeystrokesRenderer {
 
             FontRenderer.drawText(batch, label, x + (w - mainW) * 0.5f, startY, mainSize, textColor);
             int subColor = ColorUtil.lerp(
-                    ColorUtil.withAlpha(0xFF9CA3AF, fadeAlpha),
-                    ColorUtil.withAlpha(accentBright, fadeAlpha),
+                    ThemeManager.textMuted(fadeAlpha),
+                    ThemeManager.isLight() ? ThemeManager.accentForText(accent, fadeAlpha) : ColorUtil.withAlpha(accentBright, fadeAlpha),
                     pressAnim
             );
             FontRenderer.drawText(batch, subLabel, x + (w - subW) * 0.5f, startY + mainH + gap, subSize, subColor);

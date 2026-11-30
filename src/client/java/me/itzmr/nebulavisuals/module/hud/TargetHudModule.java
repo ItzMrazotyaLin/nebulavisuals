@@ -31,7 +31,7 @@ public class TargetHudModule extends HudModule {
     );
 
     public TargetHudModule() {
-        super("TargetHUD", "Frosted glass combat card with target health, skin & distance", false, 10.0f, 48.0f);
+        super("TargetHUD", "Frosted glass combat card with target health, skin & distance", false, 0.005f, 0.055f);
         addSettings(
                 showAbsorption,
                 showDistance,

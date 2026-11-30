@@ -1,5 +1,6 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
@@ -130,6 +131,11 @@ public abstract class ScreenMixin implements AnimatedScreenAccess {
             this.setWidgetAlpha(1.0f);
             this.nebulavisuals$modifiedWidgetAlpha = false;
         }
+    }
+
+    @Inject(method = "init(II)V", at = @At("HEAD"))
+    private void nebulavisuals$invalidateBlurOnScreenInit(int width, int height, CallbackInfo ci) {
+        ThemeManager.invalidateBlur();
     }
 
     @Inject(method = "onDisplayed", at = @At("HEAD"))

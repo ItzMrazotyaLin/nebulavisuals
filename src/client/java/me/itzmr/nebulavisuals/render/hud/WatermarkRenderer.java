@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.WatermarkModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -53,7 +54,6 @@ public final class WatermarkRenderer {
 
     private static long lastTimeNs = 0L;
     private static float smoothWidth = -1.0f;
-    private static float lastTargetScaledW = -1.0f;
     private static float smoothX = -1.0f;
     private static float smoothY = -1.0f;
     private static float fadeAlpha = 1.0f;
@@ -170,52 +170,19 @@ public final class WatermarkRenderer {
         float scaledH = baseH * hudScale;
 
         boolean dragging = HudEditor.isDragging(module) || HudEditor.isResizing(module);
-        float maxTargetX = Math.max(MARGIN_EDGE, canvasW - targetScaledW - MARGIN_EDGE);
-
-        float anchorX = module.getHudX();
-        float refW = (lastTargetScaledW > 0.0f && !dragging) ? lastTargetScaledW : targetScaledW;
-        float centerRatio = (anchorX + refW * 0.5f) / Math.max(1.0f, canvasW);
-
-        if (!dragging && lastTargetScaledW > 0.0f) {
-            float deltaW = targetScaledW - lastTargetScaledW;
-            if (Math.abs(deltaW) > 0.01f) {
-                float shiftedX = anchorX;
-                if (centerRatio >= 0.35f && centerRatio <= 0.65f) {
-                    shiftedX = anchorX - deltaW * 0.5f;
-                } else if (centerRatio > 0.65f) {
-                    shiftedX = anchorX - deltaW;
-                }
-                shiftedX = Math.clamp(shiftedX, MARGIN_EDGE, maxTargetX);
-                module.setHudPositionSilently(shiftedX, module.getHudY());
-                anchorX = shiftedX;
-            }
-        }
-        lastTargetScaledW = targetScaledW;
-
-        float maxX = Math.max(MARGIN_EDGE, canvasW - scaledW - MARGIN_EDGE);
-        float maxY = Math.max(MARGIN_EDGE, canvasH - scaledH - MARGIN_EDGE);
-        float targetX;
-        if (!dragging && centerRatio >= 0.35f && centerRatio <= 0.65f) {
-            float anchoredCenter = Math.clamp(anchorX, MARGIN_EDGE, maxTargetX) + targetScaledW * 0.5f;
-            targetX = Math.clamp(anchoredCenter - scaledW * 0.5f, MARGIN_EDGE, maxX);
-        } else if (!dragging && centerRatio > 0.65f) {
-            float anchoredRight = Math.clamp(anchorX, MARGIN_EDGE, maxTargetX) + targetScaledW;
-            targetX = Math.clamp(anchoredRight - scaledW, MARGIN_EDGE, maxX);
-        } else {
-            targetX = Math.clamp(anchorX, MARGIN_EDGE, maxX);
-        }
-
-        float baseY = Math.clamp(module.getHudY(), MARGIN_EDGE, maxY);
+        boolean viewportChanged = module.checkViewportChanged(canvasW, canvasH);
+        float targetX = module.resolveCanvasX(canvasW, scaledW, MARGIN_EDGE);
+        float baseY = module.resolveCanvasY(canvasH, scaledH, MARGIN_EDGE);
         float targetY = baseY;
         if (!dragging && module.avoidBossBars.getValue()) {
             targetY = computeBossBarSafeY(client, uiScale, fbW, fbH, targetX, baseY, scaledW, scaledH, canvasH);
         }
 
-        if (dragging || smoothX < 0.0f || smoothY < 0.0f) {
+        if (viewportChanged || dragging || smoothX < 0.0f || smoothY < 0.0f) {
             smoothX = targetX;
             smoothY = targetY;
         } else {
-            smoothX = targetX;
+            smoothX = AnimationEngine.expLerp(smoothX, targetX, 16.0f, dt);
             smoothY = AnimationEngine.expLerp(smoothY, targetY, 12.0f, dt);
         }
 
@@ -270,10 +237,10 @@ public final class WatermarkRenderer {
                                          String brand, Texture2D logoTex, boolean hasLogo, boolean useIconBrand,
                                          int accent, int brandAccent, float uiOpacity) {
         float cardRadius = 7.5f * hudScale;
-        int bgColor = ColorUtil.argb((int) (232.0f * uiOpacity * fadeAlpha), 14, 15, 22);
+        int bgColor = ThemeManager.hudCardBg(uiOpacity, fadeAlpha);
         int borderColor = ColorUtil.withAlpha(accent, 0.42f * fadeAlpha);
 
-        batch.drawShadow(x, y, w, h, cardRadius, 14.0f * hudScale, ColorUtil.argb((int) (105 * fadeAlpha), 0, 0, 0));
+        batch.drawShadow(x, y, w, h, cardRadius, 14.0f * hudScale, ThemeManager.shadowColor(105, fadeAlpha));
         if (blurredTex != 0 && blurFade > 0.001f) {
             blur.drawBlurredRect(batch, blurredTex, x, y, w, h, cardRadius, canvasW, canvasH,
                     ColorUtil.argb((int) (255.0f * fadeAlpha * blurFade), 255, 255, 255));
@@ -296,12 +263,13 @@ public final class WatermarkRenderer {
                     logoTex.getTextureId(),
                     curX, logoY, iconSize, iconSize,
                     0.0f, 0.0f, 1.0f, 1.0f,
-                    ColorUtil.withAlpha(accent, fadeAlpha)
+                    ThemeManager.isLight() ? ThemeManager.accentForText(accent, fadeAlpha) : ColorUtil.withAlpha(accent, fadeAlpha)
             );
             curX += iconSize + 6.0f * hudScale;
         }
         float titleY = topY + (rowTopH - titleH) * 0.5f;
-        FontRenderer.drawText(batch, brand, curX, titleY, titleFont, ColorUtil.withAlpha(brandAccent, fadeAlpha));
+        int brandTextColor = ThemeManager.isLight() ? ThemeManager.accentForText(accent, fadeAlpha) : ColorUtil.withAlpha(brandAccent, fadeAlpha);
+        FontRenderer.drawText(batch, brand, curX, titleY, titleFont, brandTextColor);
 
         // Тонкая разделительная линия между строками карточки
         float sepLineY = y + 25.0f * hudScale;
@@ -310,7 +278,7 @@ public final class WatermarkRenderer {
                 sepLineY,
                 Math.max(4.0f, w - padX * 2.0f),
                 1.0f * hudScale,
-                ColorUtil.argb((int) (26 * fadeAlpha), 255, 255, 255)
+                ThemeManager.dividerColor(1.1f * fadeAlpha)
         );
 
         // Нижняя строка телеметрии
@@ -322,7 +290,7 @@ public final class WatermarkRenderer {
         float subGap = 7.0f * hudScale;
         float sx = x + padX;
         int dotCol = ColorUtil.withAlpha(accent, 0.82f * fadeAlpha);
-        int infoCol = ColorUtil.argb((int) (228 * fadeAlpha), 224, 227, 236);
+        int infoCol = ThemeManager.textPrimary(0.92f * fadeAlpha);
 
         for (int i = 0; i < SEGMENTS.size(); i++) {
             String seg = SEGMENTS.get(i);
@@ -348,9 +316,10 @@ public final class WatermarkRenderer {
         float gap = ISLAND_GAP * hudScale;
         float leftW = Math.min(totalW, brandIslandW);
 
-        // 1. Левая акцентно-тёмная плашка с брендом
+        // 1. Левая акцентная плашка с брендом
+        int baseIsland = ColorUtil.lerp(0xFF0E1018, 0xFFF5F6FA, ThemeManager.getLightMix());
         int brandBg = ColorUtil.withAlpha(
-                ColorUtil.lerp(0xFF0E1018, accent, 0.24f),
+                ColorUtil.lerp(baseIsland, accent, 0.22f),
                 Math.clamp(0.72f + 0.24f * uiOpacity, 0.72f, 0.96f) * fadeAlpha
         );
         batch.drawShadow(x, y, leftW, h, islandRadius, 11.0f * hudScale, ColorUtil.withAlpha(accent, 0.24f * fadeAlpha));
@@ -364,6 +333,7 @@ public final class WatermarkRenderer {
         );
 
         batch.beginScissor(x + 1.0f, y, Math.max(1.0f, leftW - 2.0f), h, canvasW, canvasH);
+        int brandFg = ThemeManager.isLight() ? ThemeManager.accentForText(accent, fadeAlpha) : ColorUtil.withAlpha(brandAccent, fadeAlpha);
         if (useIconBrand) {
             float logoSize = 20.0f * hudScale;
             batch.drawTexturedRect(
@@ -372,13 +342,13 @@ public final class WatermarkRenderer {
                     y + (h - logoSize) * 0.5f,
                     logoSize, logoSize,
                     0.0f, 0.0f, 1.0f, 1.0f,
-                    ColorUtil.withAlpha(accent, fadeAlpha)
+                    brandFg
             );
         } else {
             float scaledFont = FONT_SIZE * hudScale;
             float textW = FontRenderer.getWidth(brand, scaledFont);
             float textY = y + (h - FontRenderer.getHeight(scaledFont)) * 0.5f;
-            FontRenderer.drawText(batch, brand, x + (leftW - textW) * 0.5f, textY, scaledFont, ColorUtil.withAlpha(brandAccent, fadeAlpha));
+            FontRenderer.drawText(batch, brand, x + (leftW - textW) * 0.5f, textY, scaledFont, brandFg);
         }
         batch.endScissor();
 
@@ -392,9 +362,9 @@ public final class WatermarkRenderer {
             return;
         }
 
-        int infoBg = ColorUtil.argb((int) (226.0f * uiOpacity * fadeAlpha), 13, 15, 20);
-        int infoBorder = ColorUtil.argb((int) (40 * fadeAlpha), 255, 255, 255);
-        batch.drawShadow(infoX, y, infoW, h, islandRadius, 10.0f * hudScale, ColorUtil.argb((int) (85 * fadeAlpha), 0, 0, 0));
+        int infoBg = ThemeManager.hudCardBg(uiOpacity, fadeAlpha);
+        int infoBorder = ThemeManager.subtleBorder(1.4f * fadeAlpha);
+        batch.drawShadow(infoX, y, infoW, h, islandRadius, 10.0f * hudScale, ThemeManager.shadowColor(85, fadeAlpha));
         if (blurredTex != 0 && blurFade > 0.001f) {
             blur.drawBlurredRect(batch, blurredTex, infoX, y, infoW, h, islandRadius, canvasW, canvasH,
                     ColorUtil.argb((int) (255.0f * fadeAlpha * blurFade), 255, 255, 255));
@@ -408,7 +378,7 @@ public final class WatermarkRenderer {
         float dotY = y + (h - dotSize) * 0.5f;
         float scaledGap = SEP_GAP * hudScale;
         int dotColor = ColorUtil.withAlpha(accent, 0.78f * fadeAlpha);
-        int infoColor = ColorUtil.argb((int) (238 * fadeAlpha), 229, 231, 235);
+        int infoColor = ThemeManager.textPrimary(0.94f * fadeAlpha);
 
         float curX = infoX + 11.0f * hudScale;
         for (int i = 0; i < SEGMENTS.size(); i++) {
@@ -434,10 +404,10 @@ public final class WatermarkRenderer {
             // Классическая круглая капсула: borderRadius = height / 2
             float pillRadius = h * 0.5f;
             int borderColor = ColorUtil.withAlpha(accent, 0.45f * fadeAlpha);
-            int bgColor = ColorUtil.argb((int) (235.0f * uiOpacity * fadeAlpha), 13, 15, 18);
+            int bgColor = ThemeManager.hudCardBg(uiOpacity, fadeAlpha);
 
             batch.drawShadow(x, y, w, h, pillRadius, 12.0f * hudScale,
-                    ColorUtil.argb((int) (90 * fadeAlpha), 0, 0, 0));
+                    ThemeManager.shadowColor(90, fadeAlpha));
 
             if (blurredTex != 0 && blurFade > 0.001f) {
                 blur.drawBlurredRect(
@@ -467,6 +437,13 @@ public final class WatermarkRenderer {
         int shadowCol = ColorUtil.argb((int) (175 * fadeAlpha), 0, 0, 0);
         float shOff = 1.15f * hudScale;
 
+        int brandRenderColor = (!isMinimal && ThemeManager.isLight())
+                ? ThemeManager.accentForText(accent, fadeAlpha)
+                : ColorUtil.withAlpha(brandAccent, fadeAlpha);
+        int logoTintColor = (!isMinimal && ThemeManager.isLight())
+                ? ThemeManager.accentForText(accent, fadeAlpha)
+                : ColorUtil.withAlpha(accent, fadeAlpha);
+
         if (useIconBrand) {
             float scaledLogo = BRAND_ICON_SIZE * hudScale;
             float logoY = y + (h - scaledLogo) * 0.5f;
@@ -482,19 +459,21 @@ public final class WatermarkRenderer {
                     logoTex.getTextureId(),
                     curX, logoY, scaledLogo, scaledLogo,
                     0.0f, 0.0f, 1.0f, 1.0f,
-                    ColorUtil.withAlpha(accent, fadeAlpha)
+                    logoTintColor
             );
             curX += scaledLogo;
         } else {
             if (isMinimal) {
                 FontRenderer.drawText(batch, brand, curX + shOff, textY + shOff, scaledFont, shadowCol);
             }
-            FontRenderer.drawText(batch, brand, curX, textY, scaledFont, ColorUtil.withAlpha(brandAccent, fadeAlpha));
+            FontRenderer.drawText(batch, brand, curX, textY, scaledFont, brandRenderColor);
             curX += FontRenderer.getWidth(brand, scaledFont);
         }
 
         int dotColor = ColorUtil.withAlpha(accent, 0.82f * fadeAlpha);
-        int infoColor = ColorUtil.argb((int) (242 * fadeAlpha), 232, 235, 242);
+        int infoColor = isMinimal
+                ? ColorUtil.argb((int) (242 * fadeAlpha), 232, 235, 242)
+                : ThemeManager.textPrimary(0.95f * fadeAlpha);
 
         for (int i = 0; i < SEGMENTS.size(); i++) {
             String seg = SEGMENTS.get(i);

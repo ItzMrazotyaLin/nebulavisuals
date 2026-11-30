@@ -50,7 +50,7 @@ public class NotificationsHudModule extends HudModule {
     );
 
     public NotificationsHudModule() {
-        super("Notifications HUD", "Sleek frosted glass toast notifications with slide animations", false, 700.0f, 435.0f, 1.25f);
+        super("Notifications HUD", "Sleek frosted glass toast notifications with slide animations", false, 0.995f, 0.990f, 1.25f);
         addSettings(style, animation, configActions, lowDurability, expiringEffects, moduleToggles, duration);
     }
 }

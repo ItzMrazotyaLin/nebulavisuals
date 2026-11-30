@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.TargetHudModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -165,13 +166,12 @@ public final class TargetHudRenderer {
         float scaledW = CARD_WIDTH * hudScale;
         float scaledH = CARD_HEIGHT * hudScale;
 
-        float maxX = Math.max(SAFE_MARGIN, canvasW - scaledW - SAFE_MARGIN);
-        float maxY = Math.max(SAFE_MARGIN, canvasH - scaledH - SAFE_MARGIN);
-        float targetX = Math.clamp(module.getHudX(), SAFE_MARGIN, maxX);
-        float targetY = Math.clamp(module.getHudY(), SAFE_MARGIN, maxY);
+        boolean viewportChanged = module.checkViewportChanged(canvasW, canvasH);
+        float targetX = module.resolveCanvasX(canvasW, scaledW, SAFE_MARGIN);
+        float targetY = module.resolveCanvasY(canvasH, scaledH, SAFE_MARGIN);
 
         boolean dragging = HudEditor.isDragging(module) || HudEditor.isResizing(module);
-        if (dragging || smoothX < 0.0f || smoothY < 0.0f) {
+        if (viewportChanged || dragging || smoothX < 0.0f || smoothY < 0.0f) {
             smoothX = targetX;
             smoothY = targetY;
         } else {
@@ -220,14 +220,15 @@ public final class TargetHudRenderer {
 
         int accent = ClientSettings.getAccentColor();
         float uiOpacity = ClientSettings.getUiOpacity();
-        int bgColor = ColorUtil.argb((int) (226.0f * uiOpacity * visAnim), 13, 15, 18);
-        int borderColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFF3A3E4A, accent, 0.42f), 0.56f * visAnim);
+        int bgColor = ThemeManager.hudCardBg(uiOpacity, visAnim);
+        int borderBase = ColorUtil.lerp(0xFF3A3E4A, 0xFFD4D4D8, ThemeManager.getLightMix());
+        int borderColor = ColorUtil.withAlpha(ColorUtil.lerp(borderBase, accent, 0.42f), 0.56f * visAnim);
 
         batch.begin(canvasW, canvasH, uiScale);
 
         // 1. Тень, матовое стекло, подложка и тонкая акцентная рамка 1px
         batch.drawShadow(rx, ry, rw, rh, CARD_RADIUS * totalScale, 14.0f * totalScale,
-                ColorUtil.argb((int) (95 * visAnim), 0, 0, 0));
+                ThemeManager.shadowColor(95, visAnim));
 
         if (blurredTex != 0 && blurFade > 0.001f) {
             blur.drawBlurredRect(
@@ -253,7 +254,7 @@ public final class TargetHudRenderer {
         float headRadius = HEAD_RADIUS * totalScale;
 
         batch.drawRoundedRect(headX, headY, headSize, headSize, headRadius,
-                ColorUtil.argb((int) (180 * visAnim), 22, 26, 34));
+                ThemeManager.subCardBg(0.0f, uiOpacity, visAnim));
 
         int skinTexId = resolveSkinGlId(client, snapSkinId);
         if (skinTexId > 0) {
@@ -285,7 +286,7 @@ public final class TargetHudRenderer {
         }
 
         batch.drawOutlineRoundedRect(headX, headY, headSize, headSize, headRadius,
-                1.0f * totalScale, ColorUtil.argb((int) (45 * visAnim), 255, 255, 255));
+                1.0f * totalScale, ThemeManager.subtleBorder(1.4f * visAnim));
 
         // 3. Правая колонка информации
         float infoLocalX = smoothX + 12.0f + HEAD_SIZE + 10.0f;
@@ -307,9 +308,9 @@ public final class TargetHudRenderer {
             float by = scaleCardCoord(badgeLocalY, smoothY, CARD_HEIGHT, cy, totalScale);
             batch.drawRoundedRectWithOutline(
                     bx, by, badgeW * totalScale, badgeH * totalScale, 5.0f * totalScale,
-                    ColorUtil.argb((int) (22 * visAnim), 255, 255, 255),
+                    ThemeManager.controlFill(0.0f, visAnim),
                     1.0f * totalScale,
-                    ColorUtil.argb((int) (34 * visAnim), 255, 255, 255)
+                    ThemeManager.subtleBorder(visAnim)
             );
             float textY = badgeLocalY + (badgeH - FontRenderer.getHeight(distFont)) * 0.5f;
             FontRenderer.drawCenteredText(
@@ -317,7 +318,7 @@ public final class TargetHudRenderer {
                     bx + badgeW * 0.5f * totalScale,
                     scaleCardCoord(textY, smoothY, CARD_HEIGHT, cy, totalScale),
                     distFont * totalScale,
-                    ColorUtil.withAlpha(0xFFD1D5DB, visAnim)
+                    ThemeManager.textSecondary(visAnim)
             );
         }
 
@@ -330,13 +331,14 @@ public final class TargetHudRenderer {
                 scaleCardCoord(infoLocalX, smoothX, CARD_WIDTH, cx, totalScale),
                 scaleCardCoord(smoothY + 9.5f, smoothY, CARD_HEIGHT, cy, totalScale),
                 14.0f * totalScale,
-                ColorUtil.withAlpha(0xFFFFFFFF, visAnim)
+                ThemeManager.textPrimary(visAnim)
         );
 
         // Средняя строка: числовое HP ("? HP" при скрытом здоровье) + статус WIN/LOSE только при реальном HP
         float hpSize = 11.5f;
         float hpY = scaleCardCoord(smoothY + 27.5f, smoothY, CARD_HEIGHT, cy, totalScale);
-        int textMutedCol = ColorUtil.withAlpha(0xFFD1D5DB, visAnim);
+        int textMutedCol = ThemeManager.textSecondary(visAnim);
+        float lightMix = ThemeManager.getLightMix();
 
         if (snapHealthHidden) {
             FontRenderer.drawText(
@@ -369,7 +371,7 @@ public final class TargetHudRenderer {
                         scaleCardCoord(curInfoLocalX, smoothX, CARD_WIDTH, cx, totalScale),
                         hpY,
                         hpSize * totalScale,
-                        ColorUtil.withAlpha(0xFFFBBF24, visAnim)
+                        ColorUtil.withAlpha(ColorUtil.lerp(0xFFFBBF24, 0xFFB45309, lightMix), visAnim)
                 );
                 curInfoLocalX += FontRenderer.getWidth(absText, hpSize);
             }
@@ -390,13 +392,13 @@ public final class TargetHudRenderer {
             int statusColor;
             if (Math.abs(snapSelfTotalHp - targetTotalHp) < 0.05f) {
                 statusText = "DRAW";
-                statusColor = 0xFFFBBF24;
+                statusColor = ColorUtil.lerp(0xFFFBBF24, 0xFFD97706, lightMix);
             } else if (snapSelfTotalHp > targetTotalHp) {
                 statusText = "WIN";
-                statusColor = 0xFF34D399;
+                statusColor = ColorUtil.lerp(0xFF34D399, 0xFF059669, lightMix);
             } else {
                 statusText = "LOSE";
-                statusColor = 0xFFF87171;
+                statusColor = ColorUtil.lerp(0xFFF87171, 0xFFDC2626, lightMix);
             }
             float stFont = 9.5f;
             float stW = FontRenderer.getWidth(statusText, stFont) + 10.0f;
@@ -428,7 +430,7 @@ public final class TargetHudRenderer {
         float barR = BAR_RADIUS * totalScale;
 
         batch.drawRoundedRect(barX, barY, barW, barH, barR,
-                ColorUtil.argb((int) (28 * visAnim), 255, 255, 255));
+                ThemeManager.trackBg(visAnim));
 
         if (snapHealthHidden) {
             int placeholderLeft = ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFF6B7280, 0.45f), 0.52f * visAnim);

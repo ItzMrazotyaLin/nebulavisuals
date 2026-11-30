@@ -3,6 +3,7 @@ package me.itzmr.nebulavisuals.render.hud;
 import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.ConfigManager;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.HudModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -377,7 +378,9 @@ public final class HudEditor {
             if ((d = Math.abs((rawY + h * 0.5f) - oCenterY)) < bestDistY) { bestDistY = d; snappedY = oCenterY - h * 0.5f; lineY = oCenterY; }
         }
 
-        draggingModule.setHudPosition(Math.clamp(snappedX, 0.0f, maxW), Math.clamp(snappedY, 0.0f, maxH));
+        float finalX = Math.clamp(snappedX, 0.0f, maxW);
+        float finalY = Math.clamp(snappedY, 0.0f, maxH);
+        draggingModule.setPositionFromCanvas(finalX, finalY, canvasW, canvasH, w, h);
         activeSnapLineX = lineX;
         activeSnapLineY = lineY;
     }
@@ -436,13 +439,13 @@ public final class HudEditor {
             batch.drawRoundedRectWithOutline(bar.applyX, bar.barY, bar.applyW, bar.btnH, radius, applyFill, 1.0f, applyStroke);
 
             boolean defHover = mx >= bar.defaultsX && mx <= bar.defaultsX + bar.defaultsW && my >= bar.barY && my <= bar.barY + bar.btnH;
-            int defFill = ColorUtil.argb(defHover ? 225 : 190, 14, 17, 22);
-            int defStroke = defHover ? ColorUtil.withAlpha(accent, 0.85f) : ColorUtil.argb(62, 255, 255, 255);
+            int defFill = ThemeManager.capsuleBg(true, defHover ? 1.0f : 0.0f, 1.0f);
+            int defStroke = ThemeManager.capsuleBorder(true, defHover ? 1.0f : 0.0f, accent, 1.0f);
             batch.drawRoundedRectWithOutline(bar.defaultsX, bar.barY, bar.defaultsW, bar.btnH, radius, defFill, 1.0f, defStroke);
 
             boolean cancelHover = mx >= bar.cancelX && mx <= bar.cancelX + bar.cancelW && my >= bar.barY && my <= bar.barY + bar.btnH;
-            int cancelFill = ColorUtil.argb(cancelHover ? 225 : 190, 14, 17, 22);
-            int cancelStroke = ColorUtil.argb(cancelHover ? 120 : 62, 255, 255, 255);
+            int cancelFill = ThemeManager.capsuleBg(true, cancelHover ? 1.0f : 0.0f, 1.0f);
+            int cancelStroke = ThemeManager.capsuleBorder(true, cancelHover ? 1.0f : 0.0f, accent, 1.0f);
             batch.drawRoundedRectWithOutline(bar.cancelX, bar.barY, bar.cancelW, bar.btnH, radius, cancelFill, 1.0f, cancelStroke);
 
             if (FontRenderer.hasDefaultFont()) {
@@ -450,9 +453,9 @@ public final class HudEditor {
                 float textY = bar.barY + (bar.btnH - FontRenderer.getHeight(textSize)) * 0.5f;
                 FontRenderer.drawCenteredText(batch, LocalizationManager.tr("hud_editor.apply"), bar.applyX + bar.applyW * 0.5f, textY, textSize, 0xFFFFFFFF);
                 FontRenderer.drawCenteredText(batch, LocalizationManager.tr("hud_editor.defaults"), bar.defaultsX + bar.defaultsW * 0.5f, textY, textSize,
-                        defHover ? 0xFFFFFFFF : 0xFFD1D5DB);
+                        ThemeManager.capsuleText(true, defHover ? 1.0f : 0.0f, 1.0f));
                 FontRenderer.drawCenteredText(batch, LocalizationManager.tr("hud_editor.cancel"), bar.cancelX + bar.cancelW * 0.5f, textY, textSize,
-                        cancelHover ? 0xFFFFFFFF : 0xFFD1D5DB);
+                        ThemeManager.capsuleText(true, cancelHover ? 1.0f : 0.0f, 1.0f));
             }
             return;
         }
@@ -509,8 +512,8 @@ public final class HudEditor {
 
             float slideY = (1.0f - resizeHoverAnim) * 4.0f;
             float drawY = btnY + slideY;
-            int bg = ColorUtil.argb((int) ((btnHovered ? 225 : 190) * resizeHoverAnim), 14, 17, 23);
-            int stroke = ColorUtil.withAlpha(accent, (btnHovered ? 0.95f : 0.65f) * resizeHoverAnim);
+            int bg = ThemeManager.capsuleBg(true, btnHovered ? 1.0f : 0.0f, resizeHoverAnim);
+            int stroke = ThemeManager.capsuleBorder(true, btnHovered ? 1.0f : 0.65f, accent, resizeHoverAnim);
             batch.drawRoundedRectWithOutline(btnX, drawY, resizeBtnW, RESIZE_BTN_H, 6.0f, bg, 1.0f, stroke);
 
             if (FontRenderer.hasDefaultFont()) {
@@ -522,7 +525,7 @@ public final class HudEditor {
                         btnX + resizeBtnW * 0.5f,
                         textY,
                         textSize,
-                        ColorUtil.withAlpha(0xFFFFFFFF, resizeHoverAnim)
+                        ThemeManager.capsuleText(true, btnHovered ? 1.0f : 0.0f, resizeHoverAnim)
                 );
             }
         }

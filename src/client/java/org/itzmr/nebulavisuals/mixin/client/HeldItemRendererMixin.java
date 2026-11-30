@@ -3,8 +3,10 @@ package org.itzmr.nebulavisuals.mixin.client;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.module.visuals.ViewModelModule;
+import me.itzmr.nebulavisuals.render.visuals.DynamicLightsHelper;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.item.HeldItemRenderer;
 import net.minecraft.client.util.math.MatrixStack;
@@ -16,17 +18,47 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Миксин {@link HeldItemRenderer}:
- * применение смещений и пивотного скейла {@code ViewModel} для предметов в руках от первого лица.
+ * применение смещений и пивотного скейла {@code ViewModel} для предметов в руках от первого лица,
+ * а также динамического освещения рук от {@code Dynamic Lights}.
  */
 @Mixin(HeldItemRenderer.class)
 public abstract class HeldItemRendererMixin {
 
     @Unique
     private boolean nebulavisuals$viewModelTranslated = false;
+
+    @ModifyVariable(
+            method = "renderItem(FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;Lnet/minecraft/client/network/ClientPlayerEntity;I)V",
+            at = @At("HEAD"),
+            argsOnly = true,
+            ordinal = 0,
+            require = 0
+    )
+    private int nebulavisuals$applyDynamicLightToFirstPersonHands(
+            int light,
+            float tickProgress,
+            MatrixStack matrices,
+            OrderedRenderCommandQueue orderedRenderCommandQueue,
+            ClientPlayerEntity player) {
+        if (player == null) {
+            return light;
+        }
+        int dynLight = DynamicLightsHelper.computeLightAt(player.getX(), player.getEyeY(), player.getZ());
+        if (dynLight <= 0) {
+            return light;
+        }
+        int blockLight = LightmapTextureManager.getBlockLightCoordinates(light);
+        if (dynLight > blockLight) {
+            int skyLight = LightmapTextureManager.getSkyLightCoordinates(light);
+            return LightmapTextureManager.pack(dynLight, skyLight);
+        }
+        return light;
+    }
 
     @Inject(
             method = "renderItem(FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;Lnet/minecraft/client/network/ClientPlayerEntity;I)V",

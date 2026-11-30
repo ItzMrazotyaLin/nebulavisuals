@@ -1,8 +1,11 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
+import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
 import me.itzmr.nebulavisuals.render.engine2d.screen.NebulaTitleScreen;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Overlay;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -53,8 +56,18 @@ public class MinecraftClientMixin {
         }
     }
 
+    @Inject(method = "setOverlay", at = @At("HEAD"))
+    private void nebulavisuals$invalidateBlurWhenOverlayCleared(@Nullable Overlay overlay, CallbackInfo ci) {
+        if (overlay == null) {
+            ThemeManager.invalidateBlur();
+        }
+    }
+
     @ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
     private @Nullable Screen nebulavisuals$replaceTitleScreen(@Nullable Screen screen) {
+        if (LocalizationManager.isVanillaMenu()) {
+            return screen;
+        }
         if (screen instanceof TitleScreen) {
             return new NebulaTitleScreen();
         }

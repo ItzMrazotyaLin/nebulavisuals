@@ -3,6 +3,7 @@ package org.itzmr.nebulavisuals.mixin.client;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.optimization.AnimationsCullingModule;
 import me.itzmr.nebulavisuals.module.optimization.ParticlesOptimizerModule;
+import me.itzmr.nebulavisuals.render.visuals.KillEffectsRenderer;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleManager;
 import net.minecraft.client.particle.ParticleRenderer;
@@ -99,6 +100,12 @@ public class ParticleManagerMixin {
             CallbackInfoReturnable<Particle> cir) {
         ParticlesOptimizerModule opt = ModuleManager.getParticlesOptimizerModule();
         if (opt != null && opt.isDisableAll()) {
+            cir.setReturnValue(null);
+            return;
+        }
+
+        if (parameters != null && parameters.getType() == ParticleTypes.POOF
+                && KillEffectsRenderer.shouldSuppressPoofParticle(x, y, z)) {
             cir.setReturnValue(null);
             return;
         }

@@ -40,6 +40,10 @@ public final class NebulaSpaceBackground {
     private static TitleShaderPreset previousPreset = null;
     private static float crossfadeProgress = 1.0f;
     private static long lastFrameNs = 0L;
+    private static float smoothAccentR = -1.0f;
+    private static float smoothAccentG = -1.0f;
+    private static float smoothAccentB = -1.0f;
+    private static float smoothLightMix = -1.0f;
 
     private NebulaSpaceBackground() {}
 
@@ -89,9 +93,31 @@ public final class NebulaSpaceBackground {
         int fbH = Math.max(1, framebufferHeight);
         float timeSec = (float) ((nowNs - START_TIME_NS) / 1_000_000_000.0);
         int accent = NebulaUiHelper.getMenuAccent();
-        float accentR = ((accent >> 16) & 0xFF) / 255.0f;
-        float accentG = ((accent >> 8) & 0xFF) / 255.0f;
-        float accentB = (accent & 0xFF) / 255.0f;
+        float targetR = ((accent >> 16) & 0xFF) / 255.0f;
+        float targetG = ((accent >> 8) & 0xFF) / 255.0f;
+        float targetB = (accent & 0xFF) / 255.0f;
+        float targetLight = LocalizationManager.isLightMenuBackground() ? 1.0f : 0.0f;
+        if (smoothAccentR < 0.0f) {
+            smoothAccentR = targetR;
+            smoothAccentG = targetG;
+            smoothAccentB = targetB;
+            smoothLightMix = targetLight;
+        } else {
+            float lerp = 1.0f - (float) Math.exp(-8.0f * Math.max(0.0f, dt));
+            float lightLerp = 1.0f - (float) Math.exp(-12.0f * Math.max(0.0f, dt));
+            smoothAccentR += (targetR - smoothAccentR) * lerp;
+            smoothAccentG += (targetG - smoothAccentG) * lerp;
+            smoothAccentB += (targetB - smoothAccentB) * lerp;
+            if (smoothLightMix < 0.0f) {
+                smoothLightMix = targetLight;
+            } else {
+                smoothLightMix += (targetLight - smoothLightMix) * lightLerp;
+            }
+        }
+        float accentR = smoothAccentR;
+        float accentG = smoothAccentG;
+        float accentB = smoothAccentB;
+        float lightMix = Math.clamp(smoothLightMix, 0.0f, 1.0f);
 
         STATE.push();
         try {
@@ -111,16 +137,16 @@ public final class NebulaSpaceBackground {
             boolean blendingCrossfade = crossfadeProgress < 0.999f && prevShader != null && prevShader != currShader;
             if (blendingCrossfade) {
                 GL11.glDisable(GL11.GL_BLEND);
-                drawPass(prevShader, timeSec, fbW, fbH, accentR, accentG, accentB, 1.0f);
+                drawPass(prevShader, timeSec, fbW, fbH, accentR, accentG, accentB, lightMix, 1.0f);
 
                 float t = crossfadeProgress;
                 float smoothAlpha = t * t * (3.0f - 2.0f * t);
                 GL11.glEnable(GL11.GL_BLEND);
                 GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-                drawPass(currShader, timeSec, fbW, fbH, accentR, accentG, accentB, smoothAlpha);
+                drawPass(currShader, timeSec, fbW, fbH, accentR, accentG, accentB, lightMix, smoothAlpha);
             } else {
                 GL11.glDisable(GL11.GL_BLEND);
-                drawPass(currShader, timeSec, fbW, fbH, accentR, accentG, accentB, 1.0f);
+                drawPass(currShader, timeSec, fbW, fbH, accentR, accentG, accentB, lightMix, 1.0f);
             }
 
             GL30.glBindVertexArray(0);
@@ -134,11 +160,12 @@ public final class NebulaSpaceBackground {
     }
 
     private static void drawPass(ShaderProgram program, float timeSec, int fbW, int fbH,
-                                 float accentR, float accentG, float accentB, float alpha) {
+                                 float accentR, float accentG, float accentB, float lightMix, float alpha) {
         program.bind();
         program.setUniform1f("u_Time", timeSec);
         program.setUniform2f("u_Resolution", (float) fbW, (float) fbH);
         program.setUniform3f("u_AccentColor", accentR, accentG, accentB);
+        program.setUniform1f("u_LightMix", lightMix);
         program.setUniform1f("u_Alpha", alpha);
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
         program.unbind();

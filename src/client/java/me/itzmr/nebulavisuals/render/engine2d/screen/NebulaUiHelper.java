@@ -2,6 +2,7 @@ package me.itzmr.nebulavisuals.render.engine2d.screen;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
 import me.itzmr.nebulavisuals.render.engine2d.blur.KawaseBlur;
 import me.itzmr.nebulavisuals.render.engine2d.font.FontRenderer;
@@ -68,7 +69,7 @@ public final class NebulaUiHelper {
         float blurStrength = ClientSettings.getBlurStrength();
         float blurFade = blurStrength <= 0.01f ? 0.0f : Math.clamp(blurStrength / 0.25f, 0.0f, 1.0f);
 
-        batch.drawShadow(sx, sy, sw, sh, sr, 26.0f * scale, ColorUtil.argb((int) (145 * alpha), 0, 0, 0));
+        batch.drawShadow(sx, sy, sw, sh, sr, 26.0f * scale, ThemeManager.shadowColor(145, alpha));
         if (blur != null && blurredTex != 0 && blurFade > 0.001f) {
             blur.drawBlurredRect(
                     batch, blurredTex,
@@ -78,8 +79,8 @@ public final class NebulaUiHelper {
             );
         }
 
-        int glassBg = ColorUtil.argb((int) (182.0f * uiOpacity * alpha), 15, 16, 26);
-        int glassBorder = ColorUtil.argb((int) (34.0f * alpha), 255, 255, 255);
+        int glassBg = ThemeManager.glassPanelBg(uiOpacity, alpha);
+        int glassBorder = ThemeManager.panelBorder(alpha);
         batch.drawRoundedRectWithOutline(sx, sy, sw, sh, sr, glassBg, 1.0f * scale, glassBorder);
     }
 
@@ -110,8 +111,8 @@ public final class NebulaUiHelper {
         int fillColor;
         int borderColor;
         if (!active) {
-            fillColor = ColorUtil.argb((int) (115 * alpha), 28, 27, 40);
-            borderColor = ColorUtil.argb((int) (14 * alpha), 255, 255, 255);
+            fillColor = ThemeManager.capsuleBg(false, 0.0f, alpha);
+            borderColor = ThemeManager.capsuleBorder(false, 0.0f, accent, alpha);
         } else if (accentPrimary) {
             fillColor = ColorUtil.lerp(
                     ColorUtil.withAlpha(accent, 0.84f * alpha),
@@ -120,27 +121,11 @@ public final class NebulaUiHelper {
             );
             borderColor = ColorUtil.withAlpha(accentHover, (0.55f + 0.35f * hoverAnim) * alpha);
         } else if (danger) {
-            fillColor = ColorUtil.lerp(
-                    ColorUtil.argb((int) (212 * alpha), 44, 21, 31),
-                    ColorUtil.argb((int) (238 * alpha), 66, 26, 40),
-                    hoverAnim
-            );
-            borderColor = ColorUtil.lerp(
-                    ColorUtil.argb((int) (80 * alpha), 217, 83, 83),
-                    ColorUtil.withAlpha(0xFFEA6262, 0.85f * alpha),
-                    hoverAnim
-            );
+            fillColor = ThemeManager.exitCapsuleBg(hoverAnim, 0.0f, alpha);
+            borderColor = ThemeManager.exitCapsuleBorder(hoverAnim, 0.0f, alpha);
         } else {
-            fillColor = ColorUtil.lerp(
-                    ColorUtil.argb((int) (205 * alpha), 35, 32, 48),
-                    ColorUtil.argb((int) (235 * alpha), 49, 45, 68),
-                    hoverAnim
-            );
-            borderColor = ColorUtil.lerp(
-                    ColorUtil.argb((int) (26 * alpha), 255, 255, 255),
-                    ColorUtil.withAlpha(accent, 0.78f * alpha),
-                    hoverAnim
-            );
+            fillColor = ThemeManager.capsuleBg(true, hoverAnim, alpha);
+            borderColor = ThemeManager.capsuleBorder(true, hoverAnim, accent, alpha);
         }
 
         batch.drawRoundedRectWithOutline(sx, sy, sw, sh, radius, fillColor, 1.0f * scale, borderColor);
@@ -161,13 +146,13 @@ public final class NebulaUiHelper {
         float textY = sy + Math.max(1.0f, (sh - FontRenderer.getHeight(scaledFont)) * 0.5f);
         int textColor;
         if (!active) {
-            textColor = ColorUtil.argb((int) (115 * alpha), 156, 163, 175);
+            textColor = ThemeManager.capsuleText(false, 0.0f, alpha);
         } else if (danger) {
-            textColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFD95353, 0xFFFF8888, hoverAnim), alpha);
+            textColor = ThemeManager.exitCapsuleText(hoverAnim, 0.0f, alpha);
         } else if (accentPrimary) {
             textColor = ColorUtil.argb((int) (255 * alpha), 255, 255, 255);
         } else {
-            textColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFE5E7EB, 0xFFFFFFFF, hoverAnim), alpha);
+            textColor = ThemeManager.capsuleText(true, hoverAnim, alpha);
         }
 
         if (drawIcon) {

@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.engine2d.screen;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -106,7 +107,7 @@ public final class NebulaPauseMenuRenderer {
             }
             batch.drawRect(
                     0.0f, 0.0f, screenW, screenH,
-                    ColorUtil.argb((int) (110.0f * alpha), 7, 8, 14)
+                    ThemeManager.pauseOverlayBg(alpha)
             );
 
             for (ClickableWidget widget : widgets) {
@@ -150,13 +151,10 @@ public final class NebulaPauseMenuRenderer {
         float drawH = h * scale;
         float radius = drawH * 0.5f;
 
-        int idleBg = isExit
-                ? ColorUtil.argb((int) (215 * alpha), 44, 22, 32)
-                : ColorUtil.argb((int) ((active ? 210 : 115) * alpha), 35, 32, 48);
-        int hoverBg = isExit
-                ? ColorUtil.argb((int) (238 * alpha), 62, 26, 39)
-                : ColorUtil.argb((int) (238 * alpha), 49, 45, 68);
-        int bgColor = ColorUtil.lerp(idleBg, hoverBg, active ? hAnim : 0.0f);
+        float hoverVal = active ? hAnim : 0.0f;
+        int bgColor = isExit
+                ? ThemeManager.exitCapsuleBg(hoverVal, 0.0f, alpha)
+                : ThemeManager.capsuleBg(active, hoverVal, alpha);
 
         int glowAccent = isExit ? 0xFFD95353 : accent;
         if (hAnim > 0.04f && active) {
@@ -166,11 +164,9 @@ public final class NebulaPauseMenuRenderer {
             );
         }
 
-        int idleBorder = isExit
-                ? ColorUtil.argb((int) (88 * alpha), 217, 83, 83)
-                : ColorUtil.argb((int) ((active ? 26 : 14) * alpha), 255, 255, 255);
-        int hoverBorder = ColorUtil.withAlpha(glowAccent, 0.78f * alpha);
-        int borderColor = ColorUtil.lerp(idleBorder, hoverBorder, active ? hAnim : 0.0f);
+        int borderColor = isExit
+                ? ThemeManager.exitCapsuleBorder(hoverVal, 0.0f, alpha)
+                : ThemeManager.capsuleBorder(active, hoverVal, accent, alpha);
 
         batch.drawRoundedRectWithOutline(
                 drawX, drawY, drawW, drawH, radius,
@@ -179,22 +175,17 @@ public final class NebulaPauseMenuRenderer {
 
         String label = widget.getMessage() != null ? widget.getMessage().getString() : "";
         if (!label.isEmpty()) {
-            float baseFontSize = h <= 22.0f ? 8.8f : 9.6f;
-            float maxTextW = Math.max(16.0f, w - 14.0f);
+            float baseFontSize = h <= 18.0f ? 8.2f : (h <= 22.0f ? 8.8f : 9.6f);
+            float maxTextW = Math.max(16.0f, w - 12.0f);
             float measured = FontRenderer.getWidth(label, baseFontSize);
             if (measured > maxTextW && measured > 1.0f) {
-                baseFontSize = Math.max(7.2f, baseFontSize * (maxTextW / measured));
+                baseFontSize = Math.max(6.8f, baseFontSize * (maxTextW / measured));
             }
             float scaledFont = baseFontSize * scale;
             float textY = drawY + Math.max(1.0f, (drawH - FontRenderer.getHeight(scaledFont)) * 0.5f);
-            int textColor;
-            if (!active) {
-                textColor = ColorUtil.argb((int) (125 * alpha), 156, 163, 175);
-            } else if (isExit) {
-                textColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFD95353, 0xFFF07070, hAnim), alpha);
-            } else {
-                textColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFE5E7EB, 0xFFFFFFFF, hAnim), alpha);
-            }
+            int textColor = isExit
+                    ? ThemeManager.exitCapsuleText(hoverVal, 0.0f, alpha)
+                    : ThemeManager.capsuleText(active, hoverVal, alpha);
             FontRenderer.drawCenteredText(
                     batch,
                     label,

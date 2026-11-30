@@ -17,9 +17,12 @@ import me.itzmr.nebulavisuals.module.optimization.MemoryCleanerModule;
 import me.itzmr.nebulavisuals.module.optimization.ParticlesOptimizerModule;
 import me.itzmr.nebulavisuals.module.optimization.UnfocusModeModule;
 import me.itzmr.nebulavisuals.module.utilities.AutoSprintModule;
+import me.itzmr.nebulavisuals.module.utilities.DynamicLightsModule;
 import me.itzmr.nebulavisuals.module.utilities.FreelookModule;
 import me.itzmr.nebulavisuals.module.utilities.FullbrightModule;
+import me.itzmr.nebulavisuals.module.utilities.MouseTweaksModule;
 import me.itzmr.nebulavisuals.module.utilities.NoRenderModule;
+import me.itzmr.nebulavisuals.module.utilities.TntTimerModule;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
@@ -34,6 +37,7 @@ import me.itzmr.nebulavisuals.module.visuals.KillEffectsModule;
 import me.itzmr.nebulavisuals.module.visuals.MotionBlurModule;
 import me.itzmr.nebulavisuals.module.visuals.PredictionsModule;
 import me.itzmr.nebulavisuals.module.visuals.SelfNametagModule;
+import me.itzmr.nebulavisuals.module.visuals.SixteenBitModule;
 import me.itzmr.nebulavisuals.module.visuals.SmallerRainModule;
 import me.itzmr.nebulavisuals.module.visuals.TargetEspModule;
 import me.itzmr.nebulavisuals.module.visuals.TrailsModule;
@@ -78,11 +82,15 @@ public final class ModuleManager {
     private static AnimationsModule animationsModule;
     private static CustomEnchantModule customEnchantModule;
     private static WorldParticleModule worldParticleModule;
+    private static SixteenBitModule sixteenBitModule;
     private static AutoSprintModule autoSprintModule;
     private static FreelookModule freelookModule;
     private static FullbrightModule fullbrightModule;
     private static NoRenderModule noRenderModule;
     private static ZoomModule zoomModule;
+    private static TntTimerModule tntTimerModule;
+    private static DynamicLightsModule dynamicLightsModule;
+    private static MouseTweaksModule mouseTweaksModule;
     private static EntityCullingModule entityCullingModule;
     private static BlockCullingModule blockCullingModule;
     private static ParticlesOptimizerModule particlesOptimizerModule;
@@ -185,13 +193,16 @@ public final class ModuleManager {
         worldParticleModule = new WorldParticleModule();
         register(worldParticleModule);
 
+        sixteenBitModule = new SixteenBitModule();
+        register(sixteenBitModule);
+
         hitboxesModule = new HitboxesModule();
         register(hitboxesModule);
 
         animationsModule = new AnimationsModule();
         register(animationsModule);
 
-        // 12-16. Utilities (AutoSprint, Freelook, Fullbright, NoRender, Zoom)
+        // 12-19. Utilities (AutoSprint, Freelook, Fullbright, NoRender, Zoom, TNT Timer, Dynamic Lights, Mouse Tweaks)
         autoSprintModule = new AutoSprintModule();
         register(autoSprintModule);
 
@@ -206,6 +217,15 @@ public final class ModuleManager {
 
         zoomModule = new ZoomModule();
         register(zoomModule);
+
+        tntTimerModule = new TntTimerModule();
+        register(tntTimerModule);
+
+        dynamicLightsModule = new DynamicLightsModule();
+        register(dynamicLightsModule);
+
+        mouseTweaksModule = new MouseTweaksModule();
+        register(mouseTweaksModule);
 
         // 18-23. Optimization (EntityCulling, BlockCulling, ParticlesOptimizer, AnimationsCulling, UnfocusMode, MemoryCleaner)
         entityCullingModule = new EntityCullingModule();
@@ -417,6 +437,26 @@ public final class ModuleManager {
     public static MemoryCleanerModule getMemoryCleanerModule() {
         if (!initialized) init();
         return memoryCleanerModule;
+    }
+
+    public static TntTimerModule getTntTimerModule() {
+        if (!initialized) init();
+        return tntTimerModule;
+    }
+
+    public static DynamicLightsModule getDynamicLightsModule() {
+        if (!initialized) init();
+        return dynamicLightsModule;
+    }
+
+    public static MouseTweaksModule getMouseTweaksModule() {
+        if (!initialized) init();
+        return mouseTweaksModule;
+    }
+
+    public static SixteenBitModule getSixteenBitModule() {
+        if (!initialized) init();
+        return sixteenBitModule;
     }
 
     public static void register(VisualModule module) {

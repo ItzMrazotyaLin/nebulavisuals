@@ -1,6 +1,7 @@
 package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.CooldownsHudModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -105,12 +106,11 @@ public final class CooldownsRenderer {
         float scaledW = maxNameAndTimeW * hudScale;
         float scaledH = baseH * hudScale;
 
-        float maxX = Math.max(HudGlassHelper.MARGIN_EDGE, canvasW - scaledW - HudGlassHelper.MARGIN_EDGE);
-        float maxY = Math.max(HudGlassHelper.MARGIN_EDGE, canvasH - scaledH - HudGlassHelper.MARGIN_EDGE);
-        float targetX = Math.clamp(module.getHudX(), HudGlassHelper.MARGIN_EDGE, maxX);
-        float targetY = Math.clamp(module.getHudY(), HudGlassHelper.MARGIN_EDGE, maxY);
+        boolean viewportChanged = module.checkViewportChanged(canvasW, canvasH);
+        float targetX = module.resolveCanvasX(canvasW, scaledW, HudGlassHelper.MARGIN_EDGE);
+        float targetY = module.resolveCanvasY(canvasH, scaledH, HudGlassHelper.MARGIN_EDGE);
 
-        boolean interactive = HudGlassHelper.isInteractive(module);
+        boolean interactive = viewportChanged || HudGlassHelper.isInteractive(module);
         smoothX = HudGlassHelper.resolveAxisPosition(targetX, smoothX, interactive, dt);
         smoothY = HudGlassHelper.resolveAxisPosition(targetY, smoothY, interactive, dt);
 
@@ -161,9 +161,11 @@ public final class CooldownsRenderer {
 
         int accent = ClientSettings.getAccentColor();
         int borderColor = ColorUtil.withAlpha(accent, 0.45f * fadeAlpha);
-        int textColor = ColorUtil.argb((int) (242.0f * fadeAlpha), 243, 244, 246);
-        int timeColor = ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFFFFFFFF, 0.35f), fadeAlpha);
-        int trackColor = ColorUtil.argb((int) (60.0f * fadeAlpha), 255, 255, 255);
+        int textColor = ThemeManager.textPrimary(fadeAlpha);
+        int timeColor = ThemeManager.isLight()
+                ? ThemeManager.accentForText(accent, fadeAlpha)
+                : ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFFFFFFFF, 0.35f), fadeAlpha);
+        int trackColor = ThemeManager.trackBg(1.25f * fadeAlpha);
         int barFillColor = ColorUtil.withAlpha(accent, 0.92f * fadeAlpha);
 
         batch.begin(frameCanvasW, frameCanvasH, frameUiScale);
@@ -175,9 +177,9 @@ public final class CooldownsRenderer {
         );
 
         float headerFont = FONT_HEADER_SIZE * frameHudScale;
-        int headerTitleColor = ColorUtil.argb((int) (245.0f * fadeAlpha), 243, 244, 246);
-        int headerCountColor = ColorUtil.withAlpha(accent, fadeAlpha);
-        int dividerColor = ColorUtil.argb((int) (46.0f * fadeAlpha), 255, 255, 255);
+        int headerTitleColor = ThemeManager.textPrimary(fadeAlpha);
+        int headerCountColor = ThemeManager.accentForText(accent, fadeAlpha);
+        int dividerColor = ThemeManager.dividerColor(1.4f * fadeAlpha);
         HudGlassHelper.drawHudHeader(
                 batch,
                 "Cooldowns",

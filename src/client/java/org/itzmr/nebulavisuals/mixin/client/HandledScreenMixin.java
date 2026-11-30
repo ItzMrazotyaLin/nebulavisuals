@@ -1,12 +1,24 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
+import me.itzmr.nebulavisuals.module.ModuleManager;
+import me.itzmr.nebulavisuals.module.utilities.MouseTweaksModule;
 import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
 import me.itzmr.nebulavisuals.render.engine2d.CreativeScrollAccess;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.math.MathHelper;
+import org.lwjgl.glfw.GLFW;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -18,18 +30,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Применяет масштаб открытия к {@code HandledScreen#drawBackground},
- * синхронный сдвиг и {@code scissor}-обрезку слотов/подсветки/хитбокса наведения
- * для настоящего Smooth Scrolling в креативном инвентаре.
+ * синхронный сдвиг и {@code scissor}-обрезку для креативного инвентаря,
+ * а также механику {@code Mouse Tweaks} (RMB Drag, Shift+LMB Drag и перенос колёсиком мыши).
  */
 @Mixin(HandledScreen.class)
-public class HandledScreenMixin {
+public abstract class HandledScreenMixin {
+    @Shadow @Final protected ScreenHandler handler;
     @Shadow protected int x;
     @Shadow protected int y;
     @Shadow protected Slot focusedSlot;
 
+    @Shadow protected abstract Slot getSlotAt(double x, double y);
+    @Shadow protected abstract void onMouseClick(Slot slot, int slotId, int button, SlotActionType actionType);
+
     @Unique private boolean nebulavisuals$pushedBgScale = false;
     @Unique private boolean nebulavisuals$pushedSlotTransform = false;
     @Unique private boolean nebulavisuals$pushedHighlightTransform = false;
+
+    // Mouse Tweaks drag state
+    @Unique private int nebulavisuals$mtActiveButton = -1;
+    @Unique private Slot nebulavisuals$mtLastSlot = null;
 
     @Inject(method = "close", at = @At("HEAD"), cancellable = true)
     private void nebulavisuals$preventDuplicateClosePacket(CallbackInfo ci) {
@@ -184,5 +204,264 @@ public class HandledScreenMixin {
             context.disableScissor();
             this.nebulavisuals$pushedHighlightTransform = false;
         }
+    }
+
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
+    private void nebulavisuals$mouseTweaksClick(Click click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+        MouseTweaksModule mt = ModuleManager.getMouseTweaksModule();
+        if (mt == null || !mt.isEnabled() || click == null) {
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.interactionManager == null) {
+            return;
+        }
+
+        int btn = click.button();
+        Slot slot = this.getSlotAt(click.x(), click.y());
+        boolean isCreative = (Object) this instanceof CreativeInventoryScreen;
+
+        // RMB Drag: сразу начинаем протяжку по 1 предмету, перехватывая стандартный cursorDragSlots
+        if (btn == GLFW.GLFW_MOUSE_BUTTON_RIGHT && Boolean.TRUE.equals(mt.rmbDrag.getValue())) {
+            ItemStack cursor = this.handler.getCursorStack();
+            if (!cursor.isEmpty() && slot != null && this.nebulavisuals$canAcceptOneFromCursor(slot, cursor)) {
+                this.nebulavisuals$mtActiveButton = GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+                this.nebulavisuals$mtLastSlot = slot;
+                this.onMouseClick(slot, slot.id, 1, SlotActionType.PICKUP);
+                cir.setReturnValue(true);
+                return;
+            }
+        }
+
+        // Shift + LMB Drag: фиксируем начало протягивания быстрым переносом (в креативе — со слота инвентаря/хотбара)
+        if (btn == GLFW.GLFW_MOUSE_BUTTON_LEFT && Boolean.TRUE.equals(mt.lmbShiftDrag.getValue())
+                && client.isShiftPressed() && this.handler.getCursorStack().isEmpty()) {
+            if (!isCreative || (slot != null && slot.inventory instanceof PlayerInventory)) {
+                this.nebulavisuals$mtActiveButton = GLFW.GLFW_MOUSE_BUTTON_LEFT;
+                this.nebulavisuals$mtLastSlot = slot;
+            }
+        }
+    }
+
+    @Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true, require = 0)
+    private void nebulavisuals$mouseTweaksDrag(Click click, double offsetX, double offsetY, CallbackInfoReturnable<Boolean> cir) {
+        MouseTweaksModule mt = ModuleManager.getMouseTweaksModule();
+        if (mt == null || !mt.isEnabled() || click == null || this.nebulavisuals$mtActiveButton == -1) {
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.interactionManager == null) {
+            return;
+        }
+
+        boolean isCreative = (Object) this instanceof CreativeInventoryScreen;
+        Slot slot = this.getSlotAt(click.x(), click.y());
+        if (this.nebulavisuals$mtActiveButton == GLFW.GLFW_MOUSE_BUTTON_RIGHT && Boolean.TRUE.equals(mt.rmbDrag.getValue())) {
+            ItemStack cursor = this.handler.getCursorStack();
+            if (cursor.isEmpty()) {
+                this.nebulavisuals$mtActiveButton = -1;
+                this.nebulavisuals$mtLastSlot = null;
+                return;
+            }
+            if (slot != this.nebulavisuals$mtLastSlot) {
+                this.nebulavisuals$mtLastSlot = slot;
+                if (slot != null && this.nebulavisuals$canAcceptOneFromCursor(slot, cursor)) {
+                    this.onMouseClick(slot, slot.id, 1, SlotActionType.PICKUP);
+                }
+            }
+            cir.setReturnValue(true);
+            return;
+        }
+
+        if (this.nebulavisuals$mtActiveButton == GLFW.GLFW_MOUSE_BUTTON_LEFT && Boolean.TRUE.equals(mt.lmbShiftDrag.getValue())) {
+            if (!client.isShiftPressed() || !this.handler.getCursorStack().isEmpty()) {
+                this.nebulavisuals$mtActiveButton = -1;
+                this.nebulavisuals$mtLastSlot = null;
+                return;
+            }
+            if (slot != this.nebulavisuals$mtLastSlot) {
+                this.nebulavisuals$mtLastSlot = slot;
+                if (slot != null && slot.isEnabled() && slot.hasStack() && slot.canTakeItems(client.player)
+                        && (!isCreative || slot.inventory instanceof PlayerInventory)) {
+                    this.onMouseClick(slot, slot.id, 0, SlotActionType.QUICK_MOVE);
+                }
+            }
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "mouseReleased", at = @At("HEAD"), require = 0)
+    private void nebulavisuals$mouseTweaksRelease(Click click, CallbackInfoReturnable<Boolean> cir) {
+        this.nebulavisuals$mtActiveButton = -1;
+        this.nebulavisuals$mtLastSlot = null;
+    }
+
+    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true, require = 0)
+    private void nebulavisuals$mouseTweaksScroll(
+            double mouseX, double mouseY, double horizontalAmount, double verticalAmount, CallbackInfoReturnable<Boolean> cir) {
+        if (Math.abs(verticalAmount) < 1e-4) {
+            return;
+        }
+        MouseTweaksModule mt = ModuleManager.getMouseTweaksModule();
+        if (mt == null || !mt.isEnabled() || !Boolean.TRUE.equals(mt.wheelTweaks.getValue())) {
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.interactionManager == null) {
+            return;
+        }
+        if (!this.handler.getCursorStack().isEmpty()) {
+            return;
+        }
+
+        Slot hovered = this.getSlotAt(mouseX, mouseY);
+        if (hovered == null || !hovered.isEnabled() || !hovered.hasStack() || !hovered.canTakeItems(client.player)) {
+            return;
+        }
+
+        if ((Object) this instanceof CreativeInventoryScreen creative) {
+            // Вне вкладки выживания не мешаем скроллу каталога предметов; обрабатываем только слоты хотбара игрока
+            if (!(hovered.inventory instanceof PlayerInventory)) {
+                return;
+            }
+            if (creative.isInventoryTabSelected()) {
+                int idx = hovered.getIndex();
+                boolean inHotbar = idx >= 36 && idx < 45;
+                boolean inMainInv = idx >= 9 && idx < 36;
+                boolean pullToHotbar = inMainInv && verticalAmount < 0.0;
+                boolean pushToMainInv = inHotbar && verticalAmount > 0.0;
+                if (!pullToHotbar && !pushToMainInv) {
+                    return;
+                }
+                Slot destSlot = this.nebulavisuals$findCreativeInventoryDestSlot(hovered.getStack(), pullToHotbar);
+                if (destSlot == null) {
+                    return;
+                }
+                if (hovered.getStack().getCount() == 1) {
+                    this.onMouseClick(hovered, hovered.id, 0, SlotActionType.QUICK_MOVE);
+                } else {
+                    this.onMouseClick(hovered, hovered.id, 0, SlotActionType.PICKUP);
+                    this.onMouseClick(destSlot, destSlot.id, 1, SlotActionType.PICKUP);
+                    this.onMouseClick(hovered, hovered.id, 0, SlotActionType.PICKUP);
+                }
+                cir.setReturnValue(true);
+                return;
+            }
+
+            // Вкладка предметов креатива + колёсико над слотом хотбара: +1 / -1 предмет в слоте
+            int idx = hovered.getIndex();
+            if (idx >= 0 && idx < 9) {
+                ItemStack cur = hovered.getStack();
+                int nextCount = verticalAmount > 0.0
+                        ? Math.min(cur.getMaxCount(), cur.getCount() + 1)
+                        : Math.max(0, cur.getCount() - 1);
+                if (nextCount != cur.getCount()) {
+                    ItemStack updated = nextCount <= 0 ? ItemStack.EMPTY : cur.copyWithCount(nextCount);
+                    hovered.setStackNoCallbacks(updated);
+                    client.interactionManager.clickCreativeStack(updated, 36 + idx);
+                }
+                cir.setReturnValue(true);
+            }
+            return;
+        }
+
+        boolean hasExternalContainer = false;
+        for (Slot s : this.handler.slots) {
+            if (s.isEnabled() && !(s.inventory instanceof PlayerInventory)) {
+                hasExternalContainer = true;
+                break;
+            }
+        }
+        if (!hasExternalContainer) {
+            return;
+        }
+
+        boolean hoveredIsPlayer = hovered.inventory instanceof PlayerInventory;
+        // Вниз (< 0): из верхнего контейнера в инвентарь; Вверх (> 0): из инвентаря в контейнер
+        boolean pullToPlayer = !hoveredIsPlayer && verticalAmount < 0.0;
+        boolean pushToContainer = hoveredIsPlayer && verticalAmount > 0.0;
+        if (!pullToPlayer && !pushToContainer) {
+            return;
+        }
+
+        ItemStack stack = hovered.getStack();
+        Slot destSlot = this.nebulavisuals$findDestinationSlot(stack, pullToPlayer);
+        if (destSlot == null) {
+            return;
+        }
+
+        if (stack.getCount() == 1) {
+            this.onMouseClick(hovered, hovered.id, 0, SlotActionType.QUICK_MOVE);
+        } else {
+            this.onMouseClick(hovered, hovered.id, 0, SlotActionType.PICKUP);
+            this.onMouseClick(destSlot, destSlot.id, 1, SlotActionType.PICKUP);
+            this.onMouseClick(hovered, hovered.id, 0, SlotActionType.PICKUP);
+        }
+        cir.setReturnValue(true);
+    }
+
+    @Unique
+    private Slot nebulavisuals$findCreativeInventoryDestSlot(ItemStack stack, boolean targetIsHotbar) {
+        Slot firstEmpty = null;
+        for (Slot s : this.handler.slots) {
+            if (!s.isEnabled() || !(s.inventory instanceof PlayerInventory) || !s.canInsert(stack)) {
+                continue;
+            }
+            int idx = s.getIndex();
+            boolean slotIsTarget = targetIsHotbar ? (idx >= 36 && idx < 45) : (idx >= 9 && idx < 36);
+            if (!slotIsTarget) {
+                continue;
+            }
+            ItemStack cur = s.getStack();
+            if (cur.isEmpty()) {
+                if (firstEmpty == null) {
+                    firstEmpty = s;
+                }
+            } else if (ItemStack.areItemsAndComponentsEqual(cur, stack)
+                    && cur.getCount() < Math.min(s.getMaxItemCount(cur), cur.getMaxCount())) {
+                return s;
+            }
+        }
+        return firstEmpty;
+    }
+
+    @Unique
+    private boolean nebulavisuals$canAcceptOneFromCursor(Slot slot, ItemStack cursor) {
+        if (!slot.isEnabled() || !slot.canInsert(cursor)) {
+            return false;
+        }
+        if ((Object) this instanceof CreativeInventoryScreen && !(slot.inventory instanceof PlayerInventory)) {
+            return false;
+        }
+        ItemStack existing = slot.getStack();
+        if (existing.isEmpty()) {
+            return slot.getMaxItemCount(cursor) >= 1;
+        }
+        return ItemStack.areItemsAndComponentsEqual(existing, cursor)
+                && existing.getCount() < Math.min(slot.getMaxItemCount(existing), existing.getMaxCount());
+    }
+
+    @Unique
+    private Slot nebulavisuals$findDestinationSlot(ItemStack stack, boolean targetIsPlayerInv) {
+        Slot firstEmpty = null;
+        for (Slot s : this.handler.slots) {
+            if (!s.isEnabled() || !s.canInsert(stack)) {
+                continue;
+            }
+            boolean isPlayerSlot = s.inventory instanceof PlayerInventory;
+            if (isPlayerSlot != targetIsPlayerInv) {
+                continue;
+            }
+            ItemStack cur = s.getStack();
+            if (cur.isEmpty()) {
+                if (firstEmpty == null) {
+                    firstEmpty = s;
+                }
+            } else if (ItemStack.areItemsAndComponentsEqual(cur, stack)
+                    && cur.getCount() < Math.min(s.getMaxItemCount(cur), cur.getMaxCount())) {
+                return s;
+            }
+        }
+        return firstEmpty;
     }
 }

@@ -14,7 +14,7 @@ public class PotionsHudModule extends HudModule {
     );
 
     public PotionsHudModule() {
-        super("Potions HUD", "Displays active status effects with timers and category grouping", false, 735.0f, 225.0f, 1.25f);
+        super("Potions HUD", "Displays active status effects with timers and category grouping", false, 0.995f, 0.310f, 1.25f);
         addSettings(splitGoodBad);
     }
 }

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import com.mojang.blaze3d.textures.AddressMode;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.TextureFormat;
@@ -47,28 +48,40 @@ import java.util.OptionalDouble;
 
 /**
  * Заменяет экран загрузки Mojang Studios ({@link SplashOverlay}) на фирменный экран загрузки
- * Nebula Visuals: тёмно-фиолетовый фон {@code #140E24}, квадратный логотип {@code 1:1}
+ * Nebula Visuals: тёмно-индиго фон {@code #1B183B}, квадратный логотип {@code 1:1}
  * {@code nebulavisuals:png/loading.png} ({@code 3000x3000}) с анизотропными мипмапами и
- * круговым антиалиасированным индикатором прогресса под логотипом.
+ * векторно-чётким круговым индикатором прогресса плотно под логотипом с общим центрированием.
  */
 @Mixin(SplashOverlay.class)
 public class SplashOverlayMixin {
-    @Unique private static final int NEBULA_BG_ARGB = 0xFF140E24;
+    @Unique private static final int NEBULA_BG_ARGB = 0xFF1B183B;
     @Unique private static final String LOADING_RESOURCE_PATH = "/assets/nebulavisuals/png/loading.png";
     @Unique private static final Identifier NEBULA_LOADING_TEX = Identifier.of("nebulavisuals", "png/loading.png");
     @Unique private static final Identifier NEBULA_SPINNER_TEX = Identifier.of("nebulavisuals", "nebula_splash_spinner");
 
-    @Unique private static final int SPINNER_TEX_SIZE = 128;
+    // Визуальные границы непрозрачной части 3000x3000 в loading.png (top=696, bottom=1998)
+    @Unique private static final float LOGO_VISUAL_TOP_FRAC = 0.232f;
+    @Unique private static final float LOGO_VISUAL_BOTTOM_FRAC = 0.666f;
+
     @Unique private static NebulaSpinnerTexture spinnerTexture;
+    @Unique private static int currentSpinnerTexPx = 0;
     @Unique private static float lastRenderedProgress = -1.0f;
     @Unique private static int lastSpinnerDrawSize = -1;
 
     @Shadow private float progress;
+    @Shadow private long reloadCompleteTime;
+
+    @Inject(method = "render", at = @At("TAIL"))
+    private void nebulavisuals$invalidateBlurAfterSplash(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (this.reloadCompleteTime > -1L) {
+            ThemeManager.invalidateBlur();
+        }
+    }
 
     @Inject(method = "init", at = @At("TAIL"))
     private static void nebulavisuals$registerLoadingLogo(TextureManager textureManager, CallbackInfo ci) {
         textureManager.registerTexture(NEBULA_LOADING_TEX, new NebulaLoadingTexture());
-        ensureSpinnerRegistered(textureManager);
+        ensureSpinnerRegistered(textureManager, 64);
     }
 
     @Inject(method = "method_35733", at = @At("HEAD"), cancellable = true)
@@ -137,11 +150,7 @@ public class SplashOverlayMixin {
         }
 
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getTextureManager() == null) {
-            return;
-        }
-        ensureSpinnerRegistered(client.getTextureManager());
-        if (spinnerTexture == null || spinnerTexture.getImage() == null) {
+        if (client == null || client.getTextureManager() == null || client.getWindow() == null) {
             return;
         }
 
@@ -150,17 +159,28 @@ public class SplashOverlayMixin {
         int logoSize = computeLogoSize(screenW, screenH);
         int logoY = computeLogoY(screenH, logoSize);
 
-        float ringRadius = logoSize * 0.105f;
-        float strokeWidth = Math.max(1.5f, logoSize * 0.015f);
-        float ringCenterY = logoY + logoSize + logoSize * 0.18f;
-        float padPx = strokeWidth * 0.5f + 2.0f;
-        int drawSize = Math.max(12, Math.round((ringRadius + padPx) * 2.0f));
+        float ringRadius = logoSize * 0.068f;
+        float strokeWidth = Math.max(1.8f, logoSize * 0.011f);
+        float ringOuterRadius = ringRadius + strokeWidth * 0.5f;
+        float gap = logoSize * 0.05f;
+        float ringCenterY = logoY + logoSize * LOGO_VISUAL_BOTTOM_FRAC + gap + ringOuterRadius;
+
+        float padPx = 2.0f;
+        int drawSize = Math.max(12, Math.round((ringOuterRadius + padPx) * 2.0f));
+
+        double guiScale = Math.max(1.0, client.getWindow().getScaleFactor());
+        int texPx = Math.max(24, Math.min(512, (int) Math.round(drawSize * guiScale)));
+
+        ensureSpinnerRegistered(client.getTextureManager(), texPx);
+        if (spinnerTexture == null || spinnerTexture.getImage() == null) {
+            return;
+        }
 
         float clampedProgress = MathHelper.clamp(this.progress, 0.0f, 1.0f);
         if (lastRenderedProgress < 0.0f
                 || lastSpinnerDrawSize != drawSize
                 || Math.abs(clampedProgress - lastRenderedProgress) >= 0.002f) {
-            redrawSpinnerImage(spinnerTexture.getImage(), clampedProgress, ringRadius, strokeWidth, drawSize);
+            redrawSpinnerImage(spinnerTexture.getImage(), texPx, clampedProgress, ringRadius, strokeWidth, drawSize);
             spinnerTexture.upload();
             lastRenderedProgress = clampedProgress;
             lastSpinnerDrawSize = drawSize;
@@ -187,13 +207,24 @@ public class SplashOverlayMixin {
 
     @Unique
     private static int computeLogoY(int screenH, int logoSize) {
-        return Math.round(screenH * 0.44f - logoSize * 0.5f);
+        float visualH = (LOGO_VISUAL_BOTTOM_FRAC - LOGO_VISUAL_TOP_FRAC) * logoSize;
+        float ringRadius = logoSize * 0.068f;
+        float strokeWidth = Math.max(1.8f, logoSize * 0.011f);
+        float ringDiameter = (ringRadius + strokeWidth * 0.5f) * 2.0f;
+        float gap = logoSize * 0.05f;
+        float totalCompH = visualH + gap + ringDiameter;
+        float compTopY = (screenH - totalCompH) * 0.5f;
+        return Math.round(compTopY - LOGO_VISUAL_TOP_FRAC * logoSize);
     }
 
     @Unique
-    private static void ensureSpinnerRegistered(TextureManager textureManager) {
-        if (spinnerTexture == null || spinnerTexture.getImage() == null) {
-            spinnerTexture = new NebulaSpinnerTexture();
+    private static void ensureSpinnerRegistered(TextureManager textureManager, int texPx) {
+        if (spinnerTexture == null || spinnerTexture.getImage() == null || currentSpinnerTexPx != texPx) {
+            if (spinnerTexture != null) {
+                spinnerTexture.close();
+            }
+            spinnerTexture = new NebulaSpinnerTexture(texPx);
+            currentSpinnerTexPx = texPx;
             lastRenderedProgress = -1.0f;
             lastSpinnerDrawSize = -1;
             textureManager.registerTexture(NEBULA_SPINNER_TEX, spinnerTexture);
@@ -201,12 +232,14 @@ public class SplashOverlayMixin {
     }
 
     @Unique
-    private static void redrawSpinnerImage(NativeImage image, float progress, float ringRadius, float strokeWidth, int drawSize) {
-        float center = SPINNER_TEX_SIZE * 0.5f;
-        float scale = (float) SPINNER_TEX_SIZE / drawSize;
+    private static void redrawSpinnerImage(NativeImage image, int texPx, float progress,
+                                           float ringRadius, float strokeWidth, int drawSize) {
+        float center = texPx * 0.5f;
+        float scale = (float) texPx / drawSize;
         float radius = ringRadius * scale;
         float halfStroke = (strokeWidth * 0.5f) * scale;
-        float aaWidth = Math.max(1.25f, 1.15f * scale);
+        // Узкое сглаживание (0.75 физического пикселя) для бритвенно чёткого векторного края без мыла
+        float aaWidth = 0.75f;
 
         float sweep = progress * ((float) Math.PI * 2.0f);
         float startCapX = 0.0f;
@@ -214,9 +247,9 @@ public class SplashOverlayMixin {
         float endCapX = (float) Math.sin(sweep) * radius;
         float endCapY = -(float) Math.cos(sweep) * radius;
 
-        for (int py = 0; py < SPINNER_TEX_SIZE; py++) {
+        for (int py = 0; py < texPx; py++) {
             float dy = (py + 0.5f) - center;
-            for (int px = 0; px < SPINNER_TEX_SIZE; px++) {
+            for (int px = 0; px < texPx; px++) {
                 float dx = (px + 0.5f) - center;
                 float dist = (float) Math.hypot(dx, dy);
                 float ringSdf = Math.abs(dist - radius) - halfStroke;
@@ -243,7 +276,7 @@ public class SplashOverlayMixin {
                     arcCov = Math.max(bodyCov, Math.max(cap1Cov, cap2Cov));
                 }
 
-                float fgAlpha = arcCov * 0.92f;
+                float fgAlpha = arcCov;
                 float bgAlpha = ringCov * 0.16f;
                 float combinedAlpha = fgAlpha + bgAlpha * (1.0f - fgAlpha);
                 int a = MathHelper.clamp(Math.round(combinedAlpha * 255.0f), 0, 255);
@@ -254,8 +287,8 @@ public class SplashOverlayMixin {
 
     @Unique
     private static final class NebulaSpinnerTexture extends NativeImageBackedTexture {
-        NebulaSpinnerTexture() {
-            super(() -> "nebula_splash_spinner", SPINNER_TEX_SIZE, SPINNER_TEX_SIZE, false);
+        NebulaSpinnerTexture(int sizePx) {
+            super(() -> "nebula_splash_spinner_" + sizePx, sizePx, sizePx, false);
             this.sampler = RenderSystem.getSamplerCache().get(
                     AddressMode.CLAMP_TO_EDGE,
                     AddressMode.CLAMP_TO_EDGE,

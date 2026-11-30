@@ -36,7 +36,7 @@ public class WorldParticleModule extends VisualModule {
     public final SliderSetting amount = new SliderSetting(
             "Amount",
             "Maximum active atmospheric particles around you",
-            180.0, 50.0, 400.0, 5.0, ""
+            180.0, 50.0, 1500.0, 10.0, ""
     );
     public final SliderSetting size = new SliderSetting(
             "Size",

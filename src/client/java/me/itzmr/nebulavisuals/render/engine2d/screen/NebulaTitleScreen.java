@@ -1,7 +1,10 @@
 package me.itzmr.nebulavisuals.render.engine2d.screen;
 
 import me.itzmr.nebulavisuals.alt.AltManager;
+import me.itzmr.nebulavisuals.config.ClientSettings;
+import me.itzmr.nebulavisuals.config.ClientTheme;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
 import me.itzmr.nebulavisuals.render.engine2d.animation.Animation;
 import me.itzmr.nebulavisuals.render.engine2d.animation.AnimationEngine;
@@ -47,7 +50,8 @@ public class NebulaTitleScreen extends NebulaScreen {
     private enum DropdownKind {
         NONE,
         BACKGROUND,
-        LANGUAGE
+        LANGUAGE,
+        THEME
     }
 
     private static final float CUSTOMIZE_X = 14.0f;
@@ -58,14 +62,17 @@ public class NebulaTitleScreen extends NebulaScreen {
     private static final float PANEL_RADIUS = 14.0f;
     private static final float DROPDOWN_H = 26.0f;
     private static final float DROPDOWN_ITEM_H = 24.0f;
+    private static final float CHECKBOX_ROW_H = 20.0f;
     private static final float SWATCH_SIZE = 22.0f;
     private static final float SWATCH_GAP = 6.0f;
+    private static final float MENU_BTN_H = 26.0f;
 
     private final Animation fadeAnim = new Animation(0.22f, 0.0f, 1.0f, Easing.EASE_OUT_CUBIC);
     private final float[] buttonHovers = new float[6];
     private final float[] swatchHovers = new float[LocalizationManager.MENU_ACCENT_PRESETS.length];
     private final float[] bgItemHovers = new float[LocalizationManager.TitleShaderPreset.values().length];
     private final float[] langItemHovers = new float[2];
+    private final float[] themeItemHovers = new float[2];
 
     private int greetingIndex = -1;
     private boolean transitionActive = false;
@@ -83,7 +90,12 @@ public class NebulaTitleScreen extends NebulaScreen {
     private float customizePanelAnim = 0.0f;
     private float bgBoxHover = 0.0f;
     private float langBoxHover = 0.0f;
+    private float themeBoxHover = 0.0f;
+    private float adaptBgHover = 0.0f;
+    private float adaptBgCheckAnim = 1.0f;
+    private float minecraftMenuHover = 0.0f;
     private float dropdownAnim = 0.0f;
+    private float lightBgMix = 0.0f;
     private int displayedAccent = NebulaUiHelper.getMenuAccent();
     private int activeBlurTex = 0;
 
@@ -107,6 +119,8 @@ public class NebulaTitleScreen extends NebulaScreen {
         activeDropdown = DropdownKind.NONE;
         customizePanelAnim = 0.0f;
         dropdownAnim = 0.0f;
+        adaptBgCheckAnim = LocalizationManager.isAdaptMenuBackground() ? 1.0f : 0.0f;
+        lightBgMix = LocalizationManager.isLightMenuBackground() ? 1.0f : 0.0f;
         displayedAccent = NebulaUiHelper.getMenuAccent();
         fadeAnim.setDuration(0.22f);
         fadeAnim.reset(0.0f, 1.0f);
@@ -151,9 +165,11 @@ public class NebulaTitleScreen extends NebulaScreen {
         batch.begin(canvasWidth, canvasHeight, uiScale);
         try {
             if (!shaderDrawn) {
+                int topCol = ColorUtil.lerp(0xFF130D24, 0xFFF6F7FB, lightBgMix);
+                int botCol = ColorUtil.lerp(0xFF0A0714, 0xFFFFFFFF, lightBgMix);
                 batch.drawGradientRoundedRect(
                         0.0f, 0.0f, canvasWidth, canvasHeight, 0.0f,
-                        0xFF130D24, 0xFF100B20, 0xFF0A0714, 0xFF0A0714
+                        topCol, topCol, botCol, botCol
                 );
             }
             onRender(batch, vMouseX, vMouseY, dt);
@@ -171,6 +187,12 @@ public class NebulaTitleScreen extends NebulaScreen {
         exitConfirmAnim = AnimationEngine.expLerp(exitConfirmAnim, exitConfirmPending ? 1.0f : 0.0f, 14.0f, dt);
         customizePanelAnim = AnimationEngine.expLerp(customizePanelAnim, customizeOpen ? 1.0f : 0.0f, 16.0f, dt);
         dropdownAnim = AnimationEngine.expLerp(dropdownAnim, activeDropdown != DropdownKind.NONE ? 1.0f : 0.0f, 18.0f, dt);
+        adaptBgCheckAnim = AnimationEngine.expLerp(
+                adaptBgCheckAnim, LocalizationManager.isAdaptMenuBackground() ? 1.0f : 0.0f, 18.0f, dt
+        );
+        lightBgMix = AnimationEngine.expLerp(
+                lightBgMix, LocalizationManager.isLightMenuBackground() ? 1.0f : 0.0f, 10.0f, dt
+        );
 
         float accentLerp = 1.0f - (float) Math.exp(-12.0f * Math.max(0.0f, dt));
         displayedAccent = ColorUtil.lerp(displayedAccent, NebulaUiHelper.getMenuAccent(), accentLerp);
@@ -223,20 +245,26 @@ public class NebulaTitleScreen extends NebulaScreen {
         float greetY = L.greetingY;
         float scaledGreetSize = greetSize * scale;
 
+        int greetTextCol = ColorUtil.withAlpha(ColorUtil.lerp(0xFFFFFFFF, 0xFF18181B, lightBgMix), progress);
+        int greetNickCol = ColorUtil.withAlpha(
+                ColorUtil.lerp(accent, ThemeManager.accentForText(accent, 1.0f), lightBgMix),
+                progress
+        );
+
         FontRenderer.drawText(
                 batch, prefix,
                 scaleCoord(greetX, cx, scale), scaleCoord(greetY, cy, scale),
-                scaledGreetSize, ColorUtil.withAlpha(0xFFFFFFFF, progress)
+                scaledGreetSize, greetTextCol
         );
         FontRenderer.drawText(
                 batch, nick,
                 scaleCoord(greetX + prefixW, cx, scale), scaleCoord(greetY, cy, scale),
-                scaledGreetSize, ColorUtil.withAlpha(accent, progress)
+                scaledGreetSize, greetNickCol
         );
         FontRenderer.drawText(
                 batch, suffix,
                 scaleCoord(greetX + prefixW + nickW, cx, scale), scaleCoord(greetY, cy, scale),
-                scaledGreetSize, ColorUtil.withAlpha(0xFFFFFFFF, progress)
+                scaledGreetSize, greetTextCol
         );
 
         // Ряд 1: Singleplayer | Multiplayer
@@ -300,10 +328,11 @@ public class NebulaTitleScreen extends NebulaScreen {
         }
 
         String footer = "NebulaVisuals " + org.itzmr.nebulavisuals.Nebulavisuals.MOD_VERSION;
+        int footerRgb = ColorUtil.lerp(0xFFB0ACC6, 0xFF52525B, lightBgMix);
         FontRenderer.drawCenteredText(
                 batch, footer,
                 cx, canvasHeight - 22.0f,
-                10.5f, ColorUtil.argb((int) (110.0f * progress), 176, 172, 198)
+                10.5f, ColorUtil.withAlpha(footerRgb, (0.43f + 0.19f * lightBgMix) * progress)
         );
     }
 
@@ -320,32 +349,55 @@ public class NebulaTitleScreen extends NebulaScreen {
     }
 
     private CustomizeLayout computeCustomizeLayout() {
+        boolean tight = canvasHeight < 410.0f;
+        float panelPad = tight ? 10.0f : PANEL_PAD;
+        float dropH = tight ? 22.0f : DROPDOWN_H;
+        float checkH = tight ? 18.0f : CHECKBOX_ROW_H;
+        float swatchSize = tight ? 20.0f : SWATCH_SIZE;
+        float menuBtnH = tight ? 23.0f : MENU_BTN_H;
+        float labelH = tight ? 13.0f : 15.0f;
+        float gapMajor = tight ? 7.0f : 11.0f;
+        float gapMinor = tight ? 6.0f : 9.0f;
+
         float cardX = CUSTOMIZE_X;
         float cardY = CUSTOMIZE_Y + CUSTOMIZE_H + 8.0f;
-        float cardW = PANEL_W;
-        float innerX = cardX + PANEL_PAD;
-        float innerW = cardW - PANEL_PAD * 2.0f;
+        float desiredPanelW = canvasWidth < 900.0f ? 206.0f : PANEL_W;
+        float cardW = Math.min(desiredPanelW, Math.max(196.0f, canvasWidth - CUSTOMIZE_X * 2.0f));
+        float innerX = cardX + panelPad;
+        float innerW = cardW - panelPad * 2.0f;
 
-        float headerY = cardY + PANEL_PAD;
-        float dividerY = headerY + 21.0f;
+        float headerY = cardY + panelPad;
+        float dividerY = headerY + (tight ? 18.0f : 21.0f);
 
-        float bgLabelY = dividerY + 10.0f;
-        float bgBoxY = bgLabelY + 15.0f;
+        float bgLabelY = dividerY + (tight ? 7.0f : 10.0f);
+        float bgBoxY = bgLabelY + labelH;
 
-        float langLabelY = bgBoxY + DROPDOWN_H + 11.0f;
-        float langBoxY = langLabelY + 15.0f;
+        float langLabelY = bgBoxY + dropH + gapMajor;
+        float langBoxY = langLabelY + labelH;
 
-        float accentLabelY = langBoxY + DROPDOWN_H + 11.0f;
-        float swatchY = accentLabelY + 15.0f;
-        float cardH = (swatchY + SWATCH_SIZE + PANEL_PAD) - cardY;
+        float themeLabelY = langBoxY + dropH + gapMajor;
+        float themeBoxY = themeLabelY + labelH;
+
+        float adaptRowY = themeBoxY + dropH + gapMinor;
+
+        float accentLabelY = adaptRowY + checkH + gapMinor;
+        float swatchY = accentLabelY + labelH;
+
+        float menuBtnDividerY = swatchY + swatchSize + (tight ? 7.0f : 10.0f);
+        float minecraftMenuBtnY = menuBtnDividerY + (tight ? 6.0f : 9.0f);
+        float cardH = (minecraftMenuBtnY + menuBtnH + panelPad) - cardY;
 
         return new CustomizeLayout(
                 cardX, cardY, cardW, cardH,
                 innerX, innerW,
+                dropH, checkH, swatchSize, menuBtnH,
                 headerY, dividerY,
                 bgLabelY, bgBoxY,
                 langLabelY, langBoxY,
-                accentLabelY, swatchY
+                themeLabelY, themeBoxY,
+                adaptRowY,
+                accentLabelY, swatchY,
+                menuBtnDividerY, minecraftMenuBtnY
         );
     }
 
@@ -356,8 +408,17 @@ public class NebulaTitleScreen extends NebulaScreen {
         int itemCount = kind == DropdownKind.BACKGROUND
                 ? LocalizationManager.TitleShaderPreset.values().length
                 : 2;
-        float dropY = (kind == DropdownKind.BACKGROUND ? C.bgBoxY : C.langBoxY) + DROPDOWN_H + 4.0f;
+        float boxY = switch (kind) {
+            case BACKGROUND -> C.bgBoxY;
+            case LANGUAGE -> C.langBoxY;
+            case THEME -> C.themeBoxY;
+            default -> 0.0f;
+        };
         float dropH = itemCount * DROPDOWN_ITEM_H + 8.0f;
+        float dropY = boxY + C.dropH + 4.0f;
+        if (dropY + dropH > canvasHeight - 14.0f) {
+            dropY = Math.max(12.0f, Math.min(boxY - dropH - 4.0f, canvasHeight - dropH - 14.0f));
+        }
         return new float[]{C.innerX, dropY, C.innerW, dropH};
     }
 
@@ -397,16 +458,8 @@ public class NebulaTitleScreen extends NebulaScreen {
             );
         }
 
-        int fill = ColorUtil.lerp(
-                ColorUtil.argb((int) (212 * alpha), 35, 32, 48),
-                ColorUtil.argb((int) (236 * alpha), 49, 45, 68),
-                activeFactor
-        );
-        int border = ColorUtil.lerp(
-                ColorUtil.argb((int) (22 * alpha), 255, 255, 255),
-                ColorUtil.withAlpha(accent, 0.82f * alpha),
-                activeFactor
-        );
+        int fill = ThemeManager.capsuleBg(true, activeFactor, alpha);
+        int border = ThemeManager.capsuleBorder(true, activeFactor, accent, alpha);
         batch.drawRoundedRectWithOutline(x, y, w, h, radius, fill, 1.0f, border);
 
         String label = LocalizationManager.tr("title.customize");
@@ -418,7 +471,7 @@ public class NebulaTitleScreen extends NebulaScreen {
         float contentW = textW + (hasIcon ? (iconSize + iconGap) : 0.0f);
         float startX = x + (w - contentW) * 0.5f;
         float textY = y + Math.max(1.0f, (h - FontRenderer.getHeight(fontSize)) * 0.5f);
-        int fgCol = ColorUtil.withAlpha(ColorUtil.lerp(0xFFEAE8F2, 0xFFFFFFFF, activeFactor), alpha);
+        int fgCol = ThemeManager.capsuleText(true, activeFactor, alpha);
 
         if (hasIcon) {
             IconAtlas.drawIcon(
@@ -458,13 +511,13 @@ public class NebulaTitleScreen extends NebulaScreen {
                 scaleCoord(C.innerX, anchorX, pScale),
                 scaleCoord(C.headerY, anchorY, pScale),
                 12.8f * pScale,
-                ColorUtil.argb((int) (245 * alpha), 255, 255, 255)
+                ThemeManager.textPrimary(alpha)
         );
         batch.drawRect(
                 scaleCoord(C.innerX, anchorX, pScale),
                 scaleCoord(C.dividerY, anchorY, pScale),
                 C.innerW * pScale, 1.0f,
-                ColorUtil.argb((int) (24 * alpha), 255, 255, 255)
+                ThemeManager.dividerColor(alpha)
         );
 
         // Пункт 1: Background
@@ -480,14 +533,14 @@ public class NebulaTitleScreen extends NebulaScreen {
                 scaleCoord(C.innerX, anchorX, pScale),
                 scaleCoord(C.bgLabelY, anchorY, pScale),
                 10.5f * pScale,
-                ColorUtil.argb((int) (185 * alpha), 178, 175, 200)
+                ThemeManager.textMuted(alpha)
         );
         boolean overBgBox = !overDropdownOverlay && customizeOpen
-                && isInside(mouseX, mouseY, C.innerX, C.bgBoxY, C.innerW, DROPDOWN_H);
+                && isInside(mouseX, mouseY, C.innerX, C.bgBoxY, C.innerW, C.dropH);
         bgBoxHover = AnimationEngine.expLerp(bgBoxHover, (overBgBox || activeDropdown == DropdownKind.BACKGROUND) ? 1.0f : 0.0f, 16.0f, dt);
         renderDropdownTriggerBox(
                 batch,
-                C.innerX, C.bgBoxY, C.innerW, DROPDOWN_H,
+                C.innerX, C.bgBoxY, C.innerW, C.dropH,
                 LocalizationManager.getTitleShaderPreset().displayName,
                 activeDropdown == DropdownKind.BACKGROUND,
                 bgBoxHover, accent, anchorX, anchorY, pScale, alpha
@@ -499,39 +552,64 @@ public class NebulaTitleScreen extends NebulaScreen {
                 scaleCoord(C.innerX, anchorX, pScale),
                 scaleCoord(C.langLabelY, anchorY, pScale),
                 10.5f * pScale,
-                ColorUtil.argb((int) (185 * alpha), 178, 175, 200)
+                ThemeManager.textMuted(alpha)
         );
         boolean overLangBox = !overDropdownOverlay && customizeOpen
-                && isInside(mouseX, mouseY, C.innerX, C.langBoxY, C.innerW, DROPDOWN_H);
+                && isInside(mouseX, mouseY, C.innerX, C.langBoxY, C.innerW, C.dropH);
         langBoxHover = AnimationEngine.expLerp(langBoxHover, (overLangBox || activeDropdown == DropdownKind.LANGUAGE) ? 1.0f : 0.0f, 16.0f, dt);
         renderDropdownTriggerBox(
                 batch,
-                C.innerX, C.langBoxY, C.innerW, DROPDOWN_H,
+                C.innerX, C.langBoxY, C.innerW, C.dropH,
                 LocalizationManager.isRussian() ? "Русский" : "English",
                 activeDropdown == DropdownKind.LANGUAGE,
                 langBoxHover, accent, anchorX, anchorY, pScale, alpha
         );
 
-        // Пункт 3: Menu Accent (строго 4 скруглённых квадрата)
+        // Пункт 3: Theme (Dark / Light)
+        FontRenderer.drawText(
+                batch, LocalizationManager.tr("title.customize.theme"),
+                scaleCoord(C.innerX, anchorX, pScale),
+                scaleCoord(C.themeLabelY, anchorY, pScale),
+                10.5f * pScale,
+                ThemeManager.textMuted(alpha)
+        );
+        boolean overThemeBox = !overDropdownOverlay && customizeOpen
+                && isInside(mouseX, mouseY, C.innerX, C.themeBoxY, C.innerW, C.dropH);
+        themeBoxHover = AnimationEngine.expLerp(themeBoxHover, (overThemeBox || activeDropdown == DropdownKind.THEME) ? 1.0f : 0.0f, 16.0f, dt);
+        renderDropdownTriggerBox(
+                batch,
+                C.innerX, C.themeBoxY, C.innerW, C.dropH,
+                ThemeManager.getTheme().displayName,
+                activeDropdown == DropdownKind.THEME,
+                themeBoxHover, accent, anchorX, anchorY, pScale, alpha
+        );
+
+        // Галочка под Theme: Adapt Background / Фон под тему
+        boolean overAdaptBg = !overDropdownOverlay && customizeOpen
+                && isInside(mouseX, mouseY, C.innerX, C.adaptRowY, C.innerW, C.checkH);
+        adaptBgHover = AnimationEngine.expLerp(adaptBgHover, overAdaptBg ? 1.0f : 0.0f, 16.0f, dt);
+        renderAdaptBackgroundCheckbox(batch, C, accent, anchorX, anchorY, pScale, alpha);
+
+        // Пункт 4: Menu Accent (строго 4 скруглённых квадрата)
         FontRenderer.drawText(
                 batch, LocalizationManager.tr("title.customize.accent"),
                 scaleCoord(C.innerX, anchorX, pScale),
                 scaleCoord(C.accentLabelY, anchorY, pScale),
                 10.5f * pScale,
-                ColorUtil.argb((int) (185 * alpha), 178, 175, 200)
+                ThemeManager.textMuted(alpha)
         );
         int selectedAccent = LocalizationManager.getMenuAccentColor();
         int[] presets = LocalizationManager.MENU_ACCENT_PRESETS;
         for (int i = 0; i < presets.length; i++) {
-            float sx = C.innerX + i * (SWATCH_SIZE + SWATCH_GAP);
+            float sx = C.innerX + i * (C.swatchSize + SWATCH_GAP);
             float sy = C.swatchY;
-            boolean hovered = !overDropdownOverlay && customizeOpen && isInside(mouseX, mouseY, sx, sy, SWATCH_SIZE, SWATCH_SIZE);
+            boolean hovered = !overDropdownOverlay && customizeOpen && isInside(mouseX, mouseY, sx, sy, C.swatchSize, C.swatchSize);
             swatchHovers[i] = AnimationEngine.expLerp(swatchHovers[i], hovered ? 1.0f : 0.0f, 16.0f, dt);
 
             boolean selected = (presets[i] == selectedAccent);
             float dsx = scaleCoord(sx, anchorX, pScale);
             float dsy = scaleCoord(sy, anchorY, pScale);
-            float ds = SWATCH_SIZE * pScale;
+            float ds = C.swatchSize * pScale;
             float dr = 6.0f * pScale;
 
             if (selected || swatchHovers[i] > 0.05f) {
@@ -546,16 +624,98 @@ public class NebulaTitleScreen extends NebulaScreen {
                     alpha
             );
             int swatchBorder = selected
-                    ? ColorUtil.argb((int) (245 * alpha), 255, 255, 255)
-                    : ColorUtil.argb((int) ((45 + 75 * swatchHovers[i]) * alpha), 255, 255, 255);
+                    ? ThemeManager.textPrimary(alpha)
+                    : ColorUtil.lerp(ThemeManager.subtleBorder(alpha), ThemeManager.textSecondary(alpha), swatchHovers[i]);
             float borderW = (selected ? 1.5f : 1.0f) * pScale;
             batch.drawRoundedRectWithOutline(dsx, dsy, ds, ds, dr, swatchFill, borderW, swatchBorder);
         }
+
+        // Тонкий разделитель и кнопка переключения в ванильное меню Minecraft
+        batch.drawRect(
+                scaleCoord(C.innerX, anchorX, pScale),
+                scaleCoord(C.menuBtnDividerY, anchorY, pScale),
+                C.innerW * pScale, 1.0f,
+                ThemeManager.dividerColor(alpha)
+        );
+        boolean overMenuBtn = !overDropdownOverlay && customizeOpen
+                && isInside(mouseX, mouseY, C.innerX, C.minecraftMenuBtnY, C.innerW, C.menuBtnH);
+        minecraftMenuHover = AnimationEngine.expLerp(minecraftMenuHover, overMenuBtn ? 1.0f : 0.0f, 16.0f, dt);
+        float mbx = scaleCoord(C.innerX, anchorX, pScale);
+        float mby = scaleCoord(C.minecraftMenuBtnY, anchorY, pScale);
+        float mbw = C.innerW * pScale;
+        float mbh = C.menuBtnH * pScale;
+        float mbr = mbh * 0.5f;
+        if (minecraftMenuHover > 0.04f) {
+            batch.drawShadow(mbx, mby, mbw, mbh, mbr, 10.0f * pScale,
+                    ColorUtil.withAlpha(accent, 0.20f * minecraftMenuHover * alpha));
+        }
+        batch.drawRoundedRectWithOutline(
+                mbx, mby, mbw, mbh, mbr,
+                ThemeManager.capsuleBg(true, minecraftMenuHover, alpha),
+                1.0f * pScale,
+                ThemeManager.capsuleBorder(true, minecraftMenuHover, accent, alpha)
+        );
+        String mcMenuLabel = LocalizationManager.tr("title.customize.minecraft_menu");
+        float mcFontSize = 10.8f * pScale;
+        float maxMcTextW = Math.max(20.0f, mbw - 16.0f * pScale);
+        float rawMcTextW = FontRenderer.getWidth(mcMenuLabel, mcFontSize);
+        if (rawMcTextW > maxMcTextW && rawMcTextW > 1.0f) {
+            mcFontSize = Math.max(8.0f * pScale, mcFontSize * (maxMcTextW / rawMcTextW));
+        }
+        float mcTextY = mby + Math.max(1.0f, (mbh - FontRenderer.getHeight(mcFontSize)) * 0.5f);
+        FontRenderer.drawCenteredText(
+                batch,
+                mcMenuLabel,
+                mbx + mbw * 0.5f,
+                mcTextY,
+                mcFontSize,
+                ThemeManager.capsuleText(true, minecraftMenuHover, alpha)
+        );
 
         // Выпадающий список (поверх содержимого карточки)
         if (activeDropdown != DropdownKind.NONE && dropdownAnim > 0.02f) {
             renderActiveDropdownMenu(batch, C, activeDropdown, accent, mouseX, mouseY, anchorX, anchorY, pScale, alpha * dropdownAnim, dt);
         }
+    }
+
+    private void renderAdaptBackgroundCheckbox(RenderBatch2D batch, CustomizeLayout C, int accent,
+                                             float anchorX, float anchorY, float scale, float alpha) {
+        float boxSize = C.checkH <= 18.5f ? 13.0f : 14.0f;
+        float bx = scaleCoord(C.innerX, anchorX, scale);
+        float by = scaleCoord(C.adaptRowY + (C.checkH - boxSize) * 0.5f, anchorY, scale);
+        float bs = boxSize * scale;
+        float br = 4.2f * scale;
+
+        float checkT = Math.clamp(adaptBgCheckAnim, 0.0f, 1.0f);
+        int offFill = ThemeManager.controlFill(adaptBgHover, alpha);
+        int onFill = ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFFFFFFFF, 0.14f * adaptBgHover), alpha);
+        int fill = ColorUtil.lerp(offFill, onFill, checkT);
+
+        int offBorder = ColorUtil.lerp(
+                ThemeManager.subtleBorder(alpha),
+                ColorUtil.withAlpha(accent, 0.65f * alpha),
+                adaptBgHover
+        );
+        int onBorder = ColorUtil.withAlpha(accent, 0.92f * alpha);
+        int border = ColorUtil.lerp(offBorder, onBorder, checkT);
+
+        batch.drawRoundedRectWithOutline(bx, by, bs, bs, br, fill, 1.0f * scale, border);
+
+        if (checkT > 0.08f && IconAtlas.hasGlyph(IconAtlas.Icon.CHECK)) {
+            IconAtlas.drawIcon(
+                    batch, IconAtlas.Icon.CHECK,
+                    bx + bs * 0.5f, by + bs * 0.5f,
+                    9.5f * scale * (0.75f + 0.25f * checkT),
+                    ColorUtil.withAlpha(0xFFFFFFFF, checkT * alpha)
+            );
+        }
+
+        float fontSize = 10.6f * scale;
+        float textX = bx + bs + 8.0f * scale;
+        float textY = scaleCoord(C.adaptRowY, anchorY, scale)
+                + Math.max(1.0f, (C.checkH * scale - FontRenderer.getHeight(fontSize)) * 0.5f);
+        int textCol = ColorUtil.lerp(ThemeManager.textSecondary(alpha), ThemeManager.textPrimary(alpha), Math.max(adaptBgHover, checkT * 0.55f));
+        FontRenderer.drawText(batch, LocalizationManager.tr("title.customize.adapt_bg"), textX, textY, fontSize, textCol);
     }
 
     private void renderDropdownTriggerBox(RenderBatch2D batch,
@@ -568,15 +728,11 @@ public class NebulaTitleScreen extends NebulaScreen {
         float sh = h * scale;
         float r = 8.0f * scale;
 
-        int fill = ColorUtil.lerp(
-                ColorUtil.argb((int) (185 * alpha), 22, 21, 35),
-                ColorUtil.argb((int) (220 * alpha), 32, 30, 49),
-                hoverAnim
-        );
+        int fill = ThemeManager.controlFill(hoverAnim, alpha);
         int border = open
                 ? ColorUtil.withAlpha(accent, 0.85f * alpha)
                 : ColorUtil.lerp(
-                        ColorUtil.argb((int) (28 * alpha), 255, 255, 255),
+                        ThemeManager.subtleBorder(alpha),
                         ColorUtil.withAlpha(accent, 0.65f * alpha),
                         hoverAnim
                 );
@@ -587,7 +743,7 @@ public class NebulaTitleScreen extends NebulaScreen {
         FontRenderer.drawText(
                 batch, valueLabel,
                 sx + 10.0f * scale, textY, fontSize,
-                ColorUtil.argb((int) (240 * alpha), 238, 238, 246)
+                ThemeManager.textPrimary(alpha)
         );
 
         IconAtlas.Icon chevron = open ? IconAtlas.Icon.CHEVRON_UP : IconAtlas.Icon.CHEVRON_DOWN;
@@ -596,7 +752,7 @@ public class NebulaTitleScreen extends NebulaScreen {
                     batch, chevron,
                     sx + sw - 13.0f * scale, sy + sh * 0.5f,
                     12.0f * scale,
-                    ColorUtil.withAlpha(open ? accent : 0xFFB4B0C8, alpha)
+                    open ? ThemeManager.accentForText(accent, alpha) : ThemeManager.textMuted(alpha)
             );
         }
     }
@@ -611,12 +767,12 @@ public class NebulaTitleScreen extends NebulaScreen {
         float dh = d[3] * scale;
         float r = 9.0f * scale;
 
-        batch.drawShadow(dx, dy, dw, dh, r, 16.0f * scale, ColorUtil.argb((int) (175 * alpha), 0, 0, 0));
+        batch.drawShadow(dx, dy, dw, dh, r, 16.0f * scale, ThemeManager.shadowColor(175, alpha));
         batch.drawRoundedRectWithOutline(
                 dx, dy, dw, dh, r,
-                ColorUtil.argb((int) (244 * alpha), 20, 19, 32),
+                ThemeManager.dropdownBg(ClientSettings.getUiOpacity(), alpha),
                 1.0f * scale,
-                ColorUtil.argb((int) (46 * alpha), 255, 255, 255)
+                ThemeManager.dropdownBorder(alpha)
         );
 
         if (kind == DropdownKind.BACKGROUND) {
@@ -646,6 +802,19 @@ public class NebulaTitleScreen extends NebulaScreen {
                         langItemHovers[i], accent, anchorX, anchorY, scale, alpha
                 );
             }
+        } else if (kind == DropdownKind.THEME) {
+            ClientTheme[] themes = ClientTheme.values();
+            ClientTheme currentTheme = ThemeManager.getTheme();
+            for (int i = 0; i < themes.length; i++) {
+                float iy = d[1] + 4.0f + i * DROPDOWN_ITEM_H;
+                boolean hovered = isInside(mouseX, mouseY, d[0] + 4.0f, iy, d[2] - 8.0f, DROPDOWN_ITEM_H);
+                themeItemHovers[i] = AnimationEngine.expLerp(themeItemHovers[i], hovered ? 1.0f : 0.0f, 18.0f, dt);
+                renderDropdownRow(
+                        batch, d[0] + 4.0f, iy, d[2] - 8.0f, DROPDOWN_ITEM_H,
+                        themes[i].displayName, themes[i] == currentTheme,
+                        themeItemHovers[i], accent, anchorX, anchorY, scale, alpha
+                );
+            }
         }
     }
 
@@ -660,15 +829,15 @@ public class NebulaTitleScreen extends NebulaScreen {
         if (selected || hoverAnim > 0.02f) {
             int rowBg = selected
                     ? ColorUtil.withAlpha(accent, (0.20f + 0.08f * hoverAnim) * alpha)
-                    : ColorUtil.argb((int) (24.0f * hoverAnim * alpha), 255, 255, 255);
+                    : ThemeManager.dropdownRowHoverBg(hoverAnim, alpha);
             batch.drawRoundedRect(sx, sy, sw, sh, 6.0f * scale, rowBg);
         }
 
         float fontSize = 11.0f * scale;
         float textY = sy + Math.max(1.0f, (sh - FontRenderer.getHeight(fontSize)) * 0.5f);
         int textCol = selected
-                ? ColorUtil.argb((int) (255 * alpha), 255, 255, 255)
-                : ColorUtil.withAlpha(ColorUtil.lerp(0xFFD0CEE0, 0xFFFFFFFF, hoverAnim), alpha);
+                ? (ThemeManager.isLight() ? ThemeManager.accentForText(accent, alpha) : ThemeManager.textPrimary(alpha))
+                : ColorUtil.lerp(ThemeManager.textSecondary(alpha), ThemeManager.textPrimary(alpha), hoverAnim);
         FontRenderer.drawText(batch, label, sx + 9.0f * scale, textY, fontSize, textCol);
 
         if (selected && IconAtlas.hasGlyph(IconAtlas.Icon.CHECK)) {
@@ -676,7 +845,7 @@ public class NebulaTitleScreen extends NebulaScreen {
                     batch, IconAtlas.Icon.CHECK,
                     sx + sw - 12.0f * scale, sy + sh * 0.5f,
                     11.0f * scale,
-                    ColorUtil.withAlpha(accent, alpha)
+                    ThemeManager.accentForText(accent, alpha)
             );
         }
     }
@@ -719,30 +888,12 @@ public class NebulaTitleScreen extends NebulaScreen {
             );
         }
 
-        int idleFill;
-        int hoverFill;
-        if (isExit) {
-            idleFill = ColorUtil.lerp(
-                    ColorUtil.argb((int) (215 * alpha), 44, 21, 31),
-                    ColorUtil.argb((int) (235 * alpha), 68, 25, 39),
-                    confirmBoost
-            );
-            hoverFill = ColorUtil.lerp(
-                    ColorUtil.argb((int) (238 * alpha), 62, 26, 39),
-                    ColorUtil.argb((int) (245 * alpha), 84, 29, 45),
-                    confirmBoost
-            );
-        } else {
-            idleFill = ColorUtil.argb((int) (212 * alpha), 35, 32, 48);
-            hoverFill = ColorUtil.argb((int) (236 * alpha), 49, 45, 68);
-        }
-        int fillColor = ColorUtil.lerp(idleFill, hoverFill, hAnim);
-
-        int idleBorder = isExit
-                ? ColorUtil.argb((int) ((75.0f + 115.0f * confirmBoost) * alpha), 217, 83, 83)
-                : ColorUtil.argb((int) (22 * alpha), 255, 255, 255);
-        int hoverBorder = ColorUtil.withAlpha(isExit ? 0xFFEA6262 : accent, 0.82f * alpha);
-        int borderColor = ColorUtil.lerp(idleBorder, hoverBorder, hAnim);
+        int fillColor = isExit
+                ? ThemeManager.exitCapsuleBg(hAnim, confirmBoost, alpha)
+                : ThemeManager.capsuleBg(true, hAnim, alpha);
+        int borderColor = isExit
+                ? ThemeManager.exitCapsuleBorder(hAnim, confirmBoost, alpha)
+                : ThemeManager.capsuleBorder(true, hAnim, accent, alpha);
 
         batch.drawRoundedRectWithOutline(
                 sx, sy, sw, sh, radius,
@@ -764,13 +915,9 @@ public class NebulaTitleScreen extends NebulaScreen {
 
         float scaledFont = baseFontSize * scale;
         float textY = sy + Math.max(1.0f, (sh - FontRenderer.getHeight(scaledFont)) * 0.5f);
-        int textColor;
-        if (isExit) {
-            int baseText = ColorUtil.lerp(0xFFD95353, 0xFFF27676, confirmBoost);
-            textColor = ColorUtil.withAlpha(ColorUtil.lerp(baseText, 0xFFFF9292, hAnim), alpha);
-        } else {
-            textColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFEAE8F2, 0xFFFFFFFF, hAnim), alpha);
-        }
+        int textColor = isExit
+                ? ThemeManager.exitCapsuleText(hAnim, confirmBoost, alpha)
+                : ThemeManager.capsuleText(true, hAnim, alpha);
 
         if (drawIcon) {
             float pairW = iconSize + iconGap + measured;
@@ -841,34 +988,69 @@ public class NebulaTitleScreen extends NebulaScreen {
                                 return true;
                             }
                         }
+                    } else if (activeDropdown == DropdownKind.THEME) {
+                        ClientTheme[] themes = ClientTheme.values();
+                        for (int i = 0; i < themes.length; i++) {
+                            float iy = drop[1] + 4.0f + i * DROPDOWN_ITEM_H;
+                            if (isInside(mouseX, mouseY, drop[0] + 4.0f, iy, drop[2] - 8.0f, DROPDOWN_ITEM_H)) {
+                                playButtonSound();
+                                ThemeManager.setTheme(themes[i]);
+                                activeDropdown = DropdownKind.NONE;
+                                return true;
+                            }
+                        }
                     }
                     return true;
                 }
             }
 
-            if (isInside(mouseX, mouseY, C.innerX, C.bgBoxY, C.innerW, DROPDOWN_H)) {
+            if (isInside(mouseX, mouseY, C.innerX, C.bgBoxY, C.innerW, C.dropH)) {
                 playButtonSound();
                 activeDropdown = (activeDropdown == DropdownKind.BACKGROUND)
                         ? DropdownKind.NONE
                         : DropdownKind.BACKGROUND;
                 return true;
             }
-            if (isInside(mouseX, mouseY, C.innerX, C.langBoxY, C.innerW, DROPDOWN_H)) {
+            if (isInside(mouseX, mouseY, C.innerX, C.langBoxY, C.innerW, C.dropH)) {
                 playButtonSound();
                 activeDropdown = (activeDropdown == DropdownKind.LANGUAGE)
                         ? DropdownKind.NONE
                         : DropdownKind.LANGUAGE;
                 return true;
             }
+            if (isInside(mouseX, mouseY, C.innerX, C.themeBoxY, C.innerW, C.dropH)) {
+                playButtonSound();
+                activeDropdown = (activeDropdown == DropdownKind.THEME)
+                        ? DropdownKind.NONE
+                        : DropdownKind.THEME;
+                return true;
+            }
+            if (isInside(mouseX, mouseY, C.innerX, C.adaptRowY, C.innerW, C.checkH)) {
+                playButtonSound();
+                LocalizationManager.setAdaptMenuBackground(!LocalizationManager.isAdaptMenuBackground());
+                ThemeManager.invalidateBlur();
+                activeDropdown = DropdownKind.NONE;
+                return true;
+            }
             int[] accentPresets = LocalizationManager.MENU_ACCENT_PRESETS;
             for (int i = 0; i < accentPresets.length; i++) {
-                float sx = C.innerX + i * (SWATCH_SIZE + SWATCH_GAP);
-                if (isInside(mouseX, mouseY, sx, C.swatchY, SWATCH_SIZE, SWATCH_SIZE)) {
+                float sx = C.innerX + i * (C.swatchSize + SWATCH_GAP);
+                if (isInside(mouseX, mouseY, sx, C.swatchY, C.swatchSize, C.swatchSize)) {
                     playButtonSound();
                     LocalizationManager.setMenuAccentColor(accentPresets[i]);
                     activeDropdown = DropdownKind.NONE;
                     return true;
                 }
+            }
+            if (isInside(mouseX, mouseY, C.innerX, C.minecraftMenuBtnY, C.innerW, C.menuBtnH)) {
+                playButtonSound();
+                activeDropdown = DropdownKind.NONE;
+                customizeOpen = false;
+                LocalizationManager.setVanillaMenu(true);
+                if (client != null) {
+                    client.setScreen(new net.minecraft.client.gui.screen.TitleScreen());
+                }
+                return true;
             }
             if (isInside(mouseX, mouseY, C.cardX, C.cardY, C.cardW, C.cardH)) {
                 activeDropdown = DropdownKind.NONE;
@@ -1018,12 +1200,14 @@ public class NebulaTitleScreen extends NebulaScreen {
         int rowCount = hasModMenu ? 3 : 2;
         float blockH = btnH * rowCount + gap * (rowCount - 1);
         float centerY = canvasHeight * 0.52f;
-        float row1Y = centerY - blockH * 0.5f + 6.0f;
+        float minRow1Y = compact ? 64.0f : 72.0f;
+        float maxRow1Y = Math.max(minRow1Y, canvasHeight - blockH - 18.0f);
+        float row1Y = Math.clamp(centerY - blockH * 0.5f + 6.0f, minRow1Y, maxRow1Y);
         float row2Y = row1Y + btnH + gap;
         float row3Y = row2Y + btnH + gap;
 
         float startX = (canvasWidth - rowW) * 0.5f;
-        float greetingY = row1Y - (compact ? 38.0f : 44.0f);
+        float greetingY = row1Y - (compact ? 36.0f : 44.0f);
 
         return new Layout(
                 compact, hasModMenu, btnH, greetingY,
@@ -1048,14 +1232,23 @@ public class NebulaTitleScreen extends NebulaScreen {
             float cardH,
             float innerX,
             float innerW,
+            float dropH,
+            float checkH,
+            float swatchSize,
+            float menuBtnH,
             float headerY,
             float dividerY,
             float bgLabelY,
             float bgBoxY,
             float langLabelY,
             float langBoxY,
+            float themeLabelY,
+            float themeBoxY,
+            float adaptRowY,
             float accentLabelY,
-            float swatchY
+            float swatchY,
+            float menuBtnDividerY,
+            float minecraftMenuBtnY
     ) {}
 
     private record Layout(

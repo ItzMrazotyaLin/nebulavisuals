@@ -13,7 +13,7 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
 
 /**
- * Атлас векторных иконок Nebula Visuals на базе MSDF-атласа {@code assets/nebulavisuals/png/icons.png} + {@code icons.json}.
+ * Атлас векторных иконок Nebula Visuals на базе MSDF-атласа {@code assets/nebulavisuals/fonts/icons.png} + {@code icons.json}.
  * Поддерживает точное геометрическое центрирование, плавный поворот и программный fallback {@code 128x64} (тайлы 64x64).
  */
 public final class IconAtlas {
@@ -55,8 +55,6 @@ public final class IconAtlas {
 
     private static final String FONTS_ICONS_JSON = "/assets/nebulavisuals/fonts/icons.json";
     private static final String FONTS_ICONS_PNG = "/assets/nebulavisuals/fonts/icons.png";
-    private static final String PNG_ICONS_JSON = "/assets/nebulavisuals/png/icons.json";
-    private static final String PNG_ICONS_PNG = "/assets/nebulavisuals/png/icons.png";
 
     private static MsdfFont msdfIcons;
     private static int fallbackTexId = 0;
@@ -69,14 +67,9 @@ public final class IconAtlas {
         if (initialized) return;
         initialized = true;
         try {
-            if (IconAtlas.class.getResource(FONTS_ICONS_JSON) != null
-                    && IconAtlas.class.getResource(FONTS_ICONS_PNG) != null) {
-                msdfIcons = new MsdfFont(FONTS_ICONS_JSON, FONTS_ICONS_PNG);
-            } else {
-                msdfIcons = new MsdfFont(PNG_ICONS_JSON, PNG_ICONS_PNG);
-            }
+            msdfIcons = new MsdfFont(FONTS_ICONS_JSON, FONTS_ICONS_PNG);
         } catch (Exception e) {
-            System.err.println("[NebulaVisuals] WARN: Failed to load MSDF icons atlas (" + PNG_ICONS_PNG + "), generating fallback 128x64 RGBA texture: " + e.getMessage());
+            System.err.println("[NebulaVisuals] WARN: Failed to load MSDF icons atlas (" + FONTS_ICONS_PNG + "), generating fallback 128x64 RGBA texture: " + e.getMessage());
             createFallbackAtlas();
         }
         createFunTexture();

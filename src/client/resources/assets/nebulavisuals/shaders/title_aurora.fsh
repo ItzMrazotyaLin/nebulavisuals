@@ -6,6 +6,7 @@ out vec4 fragColor;
 uniform float u_Time;
 uniform vec2 u_Resolution;
 uniform vec3 u_AccentColor;
+uniform float u_LightMix;
 uniform float u_Alpha;
 
 float hash12(vec2 p) {
@@ -85,11 +86,11 @@ void main() {
 
     vec3 emerald = vec3(0.10, 0.85, 0.64);
     vec3 cyanTeal = vec3(0.14, 0.68, 0.88);
-    vec3 accentBand = mix(vec3(0.55, 0.30, 0.95), clamp(u_AccentColor * 0.9 + 0.1, 0.0, 1.0), 0.55);
+    vec3 violetBand = vec3(0.55, 0.30, 0.95);
 
     col += emerald * r1 * 0.36;
     col += cyanTeal * r2 * 0.28;
-    col += accentBand * r3 * 0.24;
+    col += violetBand * r3 * 0.24;
 
     float stars = starField(uv, 13.0, 0.20, u_Time, 4.7) * 0.65
                 + starField(uv, 7.5, 0.14, u_Time, 12.2) * 0.85;
@@ -97,6 +98,24 @@ void main() {
 
     float vig = length(uv / vec2(max(aspect * 0.72, 0.85), 0.78));
     col *= mix(1.04, 0.68, clamp(vig * 0.62, 0.0, 1.0));
+
+    if (u_LightMix > 0.001) {
+        vec3 bgWhite = vec3(0.95, 0.96, 0.98);
+        vec3 acc = clamp(u_AccentColor, 0.0, 1.0);
+        vec3 lightEmerald = vec3(0.06, 0.72, 0.54);
+        vec3 lightCyan = vec3(0.08, 0.58, 0.82);
+        vec3 lightViolet = mix(vec3(0.46, 0.24, 0.86), acc * 0.85, 0.25);
+        float w1 = max(0.0, r1);
+        float w2 = max(0.0, r2);
+        float w3 = max(0.0, r3);
+        float wSum = w1 + w2 + w3 + 0.0001;
+        vec3 auroraColor = (lightEmerald * w1 + lightCyan * w2 + lightViolet * w3) / wSum;
+        auroraColor = mix(auroraColor, vec3(1.0), 0.45);
+        float auroraIntensity = clamp(w1 * 0.90 + w2 * 0.78 + w3 * 0.82, 0.0, 1.15);
+        vec3 colLight = mix(bgWhite, auroraColor, clamp(auroraIntensity * 0.72, 0.0, 0.80));
+        colLight = mix(colLight, mix(vec3(0.45, 0.78, 0.92), acc * 0.88, 0.40), clamp(stars * 0.45, 0.0, 0.60));
+        col = mix(col, colLight, clamp(u_LightMix, 0.0, 1.0));
+    }
 
     float dither = (hash12(gl_FragCoord.xy + fract(u_Time)) - 0.5) / 255.0;
     fragColor = vec4(clamp(col + dither, 0.0, 1.0), u_Alpha);

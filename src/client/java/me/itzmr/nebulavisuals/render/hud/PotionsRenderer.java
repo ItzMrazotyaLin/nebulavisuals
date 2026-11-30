@@ -2,6 +2,7 @@ package me.itzmr.nebulavisuals.render.hud;
 
 import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.PotionsHudModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
@@ -127,12 +128,11 @@ public final class PotionsRenderer {
 
         float scaledW = maxContentW * hudScale;
         float scaledH = totalBaseH * hudScale;
-        float maxX = Math.max(HudGlassHelper.MARGIN_EDGE, canvasW - scaledW - HudGlassHelper.MARGIN_EDGE);
-        float maxY = Math.max(HudGlassHelper.MARGIN_EDGE, canvasH - scaledH - HudGlassHelper.MARGIN_EDGE);
-        float targetX = Math.clamp(module.getHudX(), HudGlassHelper.MARGIN_EDGE, maxX);
-        float targetY = Math.clamp(module.getHudY(), HudGlassHelper.MARGIN_EDGE, maxY);
+        boolean viewportChanged = module.checkViewportChanged(canvasW, canvasH);
+        float targetX = module.resolveCanvasX(canvasW, scaledW, HudGlassHelper.MARGIN_EDGE);
+        float targetY = module.resolveCanvasY(canvasH, scaledH, HudGlassHelper.MARGIN_EDGE);
 
-        boolean interactive = HudGlassHelper.isInteractive(module);
+        boolean interactive = viewportChanged || HudGlassHelper.isInteractive(module);
         smoothX = HudGlassHelper.resolveAxisPosition(targetX, smoothX, interactive, dt);
         smoothY = HudGlassHelper.resolveAxisPosition(targetY, smoothY, interactive, dt);
 
@@ -210,7 +210,9 @@ public final class PotionsRenderer {
                         radius, frameHudScale, fadeAlpha, goodBorder,
                         frameCanvasW, frameCanvasH
                 );
-                int goodHeaderColor = ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFFFFFFFF, 0.20f), fadeAlpha);
+                int goodHeaderColor = ThemeManager.isLight()
+                        ? ThemeManager.accentForText(accent, fadeAlpha)
+                        : ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFFFFFFFF, 0.20f), fadeAlpha);
                 HudGlassHelper.drawHudHeader(
                         batch,
                         LocalizationManager.tr("potions.beneficial"),
@@ -240,7 +242,7 @@ public final class PotionsRenderer {
                         smoothX, frameBadBoxY, frameScaledW, frameBadBoxH,
                         radius, ColorUtil.argb((int) (26.0f * fadeAlpha), 239, 68, 68)
                 );
-                int badHeaderColor = ColorUtil.withAlpha(0xFFFF6B6B, fadeAlpha);
+                int badHeaderColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFFF6B6B, 0xFFDC2626, ThemeManager.getLightMix()), fadeAlpha);
                 HudGlassHelper.drawHudHeader(
                         batch,
                         LocalizationManager.tr("potions.harmful"),
@@ -265,14 +267,14 @@ public final class PotionsRenderer {
                     radius, frameHudScale, fadeAlpha, goodBorder,
                     frameCanvasW, frameCanvasH
             );
-            int headerTitleColor = ColorUtil.argb((int) (245.0f * fadeAlpha), 243, 244, 246);
-            int dividerColor = ColorUtil.argb((int) (46.0f * fadeAlpha), 255, 255, 255);
+            int headerTitleColor = ThemeManager.textPrimary(fadeAlpha);
+            int dividerColor = ThemeManager.dividerColor(1.4f * fadeAlpha);
             HudGlassHelper.drawHudHeader(
                     batch,
                     "Potions",
                     headerTitleColor,
                     String.valueOf(ALL_ENTRIES.size()),
-                    ColorUtil.withAlpha(accent, fadeAlpha),
+                    ThemeManager.accentForText(accent, fadeAlpha),
                     smoothX,
                     smoothY + PAD_Y * frameHudScale,
                     frameScaledW,
@@ -292,10 +294,13 @@ public final class PotionsRenderer {
         float timeFont = FONT_TIME_SIZE * frameHudScale;
         float textOffsetX = (PAD_X + ICON_SIZE + 6.0f) * frameHudScale;
         float rightPad = PAD_X * frameHudScale;
-        int normalColor = ColorUtil.argb((int) (242.0f * fadeAlpha), 243, 244, 246);
-        int badTextColor = ColorUtil.argb((int) (242.0f * fadeAlpha), 254, 202, 202);
-        int goodTimeColor = ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFFFFFFFF, 0.35f), fadeAlpha);
-        int badTimeColor = ColorUtil.withAlpha(0xFFF87171, fadeAlpha);
+        float lightMix = ThemeManager.getLightMix();
+        int normalColor = ThemeManager.textPrimary(fadeAlpha);
+        int badTextColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFFECACA, 0xFF991B1B, lightMix), fadeAlpha);
+        int goodTimeColor = ThemeManager.isLight()
+                ? ThemeManager.accentForText(accent, fadeAlpha)
+                : ColorUtil.withAlpha(ColorUtil.lerp(accent, 0xFFFFFFFF, 0.35f), fadeAlpha);
+        int badTimeColor = ColorUtil.withAlpha(ColorUtil.lerp(0xFFF87171, 0xFFDC2626, lightMix), fadeAlpha);
 
         for (int i = 0; i < list.size(); i++) {
             PotionEntry entry = list.get(i);

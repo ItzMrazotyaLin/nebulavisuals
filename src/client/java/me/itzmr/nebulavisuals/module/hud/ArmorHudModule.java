@@ -23,7 +23,7 @@ public class ArmorHudModule extends HudModule {
     );
 
     public ArmorHudModule() {
-        super("Armor HUD", "Displays equipped armor pieces and remaining durability", false, 10.0f, 255.0f, 1.25f);
+        super("Armor HUD", "Displays equipped armor pieces and remaining durability", false, 0.005f, 0.340f, 1.25f);
         addSettings(orientation, durabilityMode);
     }
 }

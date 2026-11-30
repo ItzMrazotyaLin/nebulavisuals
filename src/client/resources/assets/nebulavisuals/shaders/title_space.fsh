@@ -6,6 +6,7 @@ out vec4 fragColor;
 uniform float u_Time;
 uniform vec2 u_Resolution;
 uniform vec3 u_AccentColor;
+uniform float u_LightMix;
 uniform float u_Alpha;
 
 float hash12(vec2 p) {
@@ -68,8 +69,8 @@ vec3 starLayer(vec2 uv, float scale, float density, float time, float seedOffset
             float twinkle = mix(0.55, 1.0, 0.5 + 0.5 * sin(time * twinkleSpeed + twinklePhase));
 
             float bright = mix(0.28, 1.15, pow(rnd.y, 1.8)) * twinkle;
-            vec3 tint = mix(vec3(0.84, 0.88, 1.0), vec3(1.0, 0.90, 0.96), fract(rnd.x * 7.3));
-            tint = mix(tint, clamp(u_AccentColor * 0.6 + 0.4, 0.0, 1.0), 0.16);
+            vec3 neutralStar = mix(vec3(0.86, 0.90, 1.0), vec3(1.0, 0.94, 0.98), fract(rnd.x * 7.3));
+            vec3 tint = mix(neutralStar, clamp(u_AccentColor * 0.65 + 0.38, 0.0, 1.0), 0.42);
 
             acc += tint * (core + halo) * bright;
         }
@@ -122,8 +123,9 @@ vec3 shootingStar(vec2 uv, float aspect, float time, float period, float phaseOf
     float headDist = length(uv - head);
     float headFlare = exp(-headDist * 260.0) * 1.15 + smoothstep(0.0065, 0.0, headDist) * 0.85;
 
-    vec3 trailTint = mix(vec3(0.88, 0.86, 1.0), clamp(u_AccentColor * 0.75 + 0.25, 0.0, 1.0), 0.35);
-    vec3 starColor = trailTint * (lineCore * 1.4 + lineGlow) + vec3(1.0, 0.97, 1.0) * headFlare;
+    vec3 trailTint = mix(vec3(0.92, 0.94, 1.0), clamp(u_AccentColor * 0.85 + 0.22, 0.0, 1.0), 0.78);
+    vec3 headTint = mix(vec3(1.0, 0.98, 1.0), clamp(u_AccentColor * 0.45 + 0.60, 0.0, 1.0), 0.42);
+    vec3 starColor = trailTint * (lineCore * 1.45 + lineGlow * 1.2) + headTint * headFlare;
     return starColor * envelope;
 }
 
@@ -131,20 +133,20 @@ void main() {
     float aspect = u_Resolution.x / max(u_Resolution.y, 1.0);
     vec2 uv = (vTexCoord - 0.5) * vec2(aspect, 1.0);
 
-    // Глубокий тёмно-фиолетовый космический фон (#0A0714 -> #130D24)
-    vec3 deepVoid = vec3(0.039, 0.027, 0.078);
-    vec3 deepCosmos = vec3(0.075, 0.051, 0.141);
-    vec3 nebulaPurple = vec3(0.145, 0.078, 0.255);
+    // Глубокий космический фон, окрашенный выбранным Menu Accent
+    vec3 accentDark = clamp(u_AccentColor, 0.0, 1.0);
+    vec3 deepVoid = mix(vec3(0.022, 0.024, 0.038), accentDark * 0.11, 0.82);
+    vec3 deepCosmos = mix(vec3(0.036, 0.038, 0.062), accentDark * 0.24, 0.86);
+    vec3 nebulaTint = mix(accentDark * 0.48, accentDark.brg * 0.28 + accentDark * 0.26, 0.28);
 
     float gradMix = clamp(vTexCoord.y * 0.75 + (1.0 - abs(vTexCoord.x - 0.5) * 1.3) * 0.35, 0.0, 1.0);
     vec3 col = mix(deepVoid, deepCosmos, gradMix);
 
-    // Мягкие дрейфующие туманности
+    // Мягкие дрейфующие туманности в оттенках Menu Accent
     float n1 = fbm(uv * 2.1 + vec2(u_Time * 0.018, -u_Time * 0.011));
     float n2 = fbm(uv * 3.4 + vec2(-u_Time * 0.012, u_Time * 0.016) + 4.7);
-    float cloudMask = smoothstep(0.32, 0.85, n1 * 0.65 + n2 * 0.45);
-    vec3 accentCloud = mix(nebulaPurple, clamp(u_AccentColor * 0.55 + vec3(0.10, 0.06, 0.20), 0.0, 1.0), 0.28);
-    col += accentCloud * cloudMask * 0.28;
+    float cloudMask = smoothstep(0.30, 0.85, n1 * 0.65 + n2 * 0.45);
+    col += nebulaTint * cloudMask * 0.42;
 
     // Мягкое радиальное затемнение к краям экрана (виньетка)
     float radial = length(uv / vec2(max(aspect * 0.65, 0.8), 0.75));
@@ -163,7 +165,26 @@ void main() {
     col += shootingStar(uv, aspect, u_Time, 7.4, 5.1, 3.0);
     col += shootingStar(uv, aspect, u_Time, 9.1, 1.8, 4.0);
 
-    // Лёгкий дитеринг против бандинга на тёмных фиолетовых тонах
+    // Светлый режим (Light + Adapt Background): чистый светлый фон с насыщенной акцентной туманностью и яркими звёздами
+    if (u_LightMix > 0.001) {
+        vec3 bgWhite = vec3(0.95, 0.96, 0.98);
+        vec3 lightNebulaTint = mix(accentDark * 0.85, clamp(u_AccentColor, 0.0, 1.0) * 0.85, 0.65);
+        float nebulaMask = clamp(cloudMask * 0.95 + (1.0 - gradMix) * 0.22, 0.0, 1.15);
+        vec3 colLight = mix(bgWhite, lightNebulaTint, clamp(nebulaMask * 0.65, 0.0, 0.75));
+
+        float lightStars = clamp(length(starLayer(uv + drift2, 9.0, 0.22, u_Time, 7.9)) * 0.55
+                + length(starLayer(uv + drift2 * 1.4, 5.2, 0.15, u_Time, 19.4)) * 0.65, 0.0, 1.0);
+        vec3 particleTint = clamp(u_AccentColor, 0.0, 1.0) * 0.78;
+        colLight = mix(colLight, particleTint, clamp(lightStars * 0.55, 0.0, 0.70));
+
+        float lightShoot = clamp(length(shootingStar(uv, aspect, u_Time, 4.3, 0.7, 1.0)) * 0.65
+                + length(shootingStar(uv, aspect, u_Time, 5.9, 2.9, 2.0)) * 0.65, 0.0, 1.0);
+        colLight = mix(colLight, clamp(u_AccentColor, 0.0, 1.0) * 0.85, clamp(lightShoot * 0.72, 0.0, 0.82));
+
+        col = mix(col, colLight, clamp(u_LightMix, 0.0, 1.0));
+    }
+
+    // Лёгкий дитеринг против бандинга
     float dither = (hash12(gl_FragCoord.xy + fract(u_Time)) - 0.5) / 255.0;
     col = clamp(col + dither, 0.0, 1.0);
 

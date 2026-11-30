@@ -14,7 +14,7 @@ public class CooldownsHudModule extends HudModule {
     );
 
     public CooldownsHudModule() {
-        super("Cooldowns HUD", "Displays active item cooldowns with timers and progress bars", false, 735.0f, 110.0f, 1.25f);
+        super("Cooldowns HUD", "Displays active item cooldowns with timers and progress bars", false, 0.995f, 0.140f, 1.25f);
         addSettings(showBar);
     }
 }

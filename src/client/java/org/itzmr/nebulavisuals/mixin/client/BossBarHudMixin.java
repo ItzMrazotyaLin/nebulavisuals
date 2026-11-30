@@ -134,10 +134,10 @@ public class BossBarHudMixin {
         float scaleToGuiX = scaledWidth / Math.max(1.0f, canvasW);
         float scaleToGuiY = scaledHeight / Math.max(1.0f, canvasH);
 
-        float wmCanvasX = wm.getLastWidth() > 1.0f ? wm.getLastRenderedX() : wm.getHudX();
         float wmCanvasW = wm.getLastWidth() > 1.0f ? wm.getLastWidth() : 140.0f * wm.getHudScale();
         float wmCanvasH = wm.getLastHeight() > 1.0f ? wm.getLastHeight() : 28.0f * wm.getHudScale();
-        float wmCanvasTop = Math.min(wm.getHudY(), wm.getLastWidth() > 1.0f ? wm.getLastRenderedY() : wm.getHudY());
+        float wmCanvasX = wm.getLastWidth() > 1.0f ? wm.getLastRenderedX() : wm.resolveCanvasX(canvasW, wmCanvasW, 8.0f);
+        float wmCanvasTop = wm.getLastWidth() > 1.0f ? wm.getLastRenderedY() : wm.resolveCanvasY(canvasH, wmCanvasH, 8.0f);
 
         float wmLeft = wmCanvasX * scaleToGuiX;
         float wmRight = wmLeft + wmCanvasW * scaleToGuiX;

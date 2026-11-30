@@ -31,6 +31,14 @@ import java.util.List;
  * </ul>
  */
 public class AtmosphereModule extends VisualModule {
+    public static final String WEATHER_DEFAULT = "Default";
+    public static final String WEATHER_CLEAR = "Clear";
+    public static final String WEATHER_RAIN = "Rain";
+    public static final String WEATHER_THUNDER = "Thunder";
+    public static final List<String> WEATHER_MODES = List.of(
+            WEATHER_DEFAULT, WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER
+    );
+
     // 3 обычных неба
     public static final String SKY_GOLDEN_SUNSET = "Golden Sunset";
     public static final String SKY_ALPINE_CLEAR = "Alpine Clear";
@@ -208,6 +216,34 @@ public class AtmosphereModule extends VisualModule {
             "Gentle foliage sway along unified wind direction and falling leaves",
             true
     );
+    public final BooleanSetting customTime = new BooleanSetting(
+            "Custom Time",
+            "Override client-side time of day for sky and lighting visuals",
+            false
+    );
+    public final SliderSetting time = new SliderSetting(
+            "Time",
+            "Client-side time of day in ticks (0 - 24000)",
+            6000.0, 0.0, 24000.0, 100.0, " t",
+            () -> Boolean.TRUE.equals(customTime.getValue())
+    );
+    public final ModeSetting weather = new ModeSetting(
+            "Weather",
+            "Client-side weather override",
+            WEATHER_DEFAULT,
+            WEATHER_MODES
+    );
+    public final BooleanSetting customSaturation = new BooleanSetting(
+            "Custom Saturation",
+            "Adjust 3D world color saturation via lightweight post-shader",
+            false
+    );
+    public final SliderSetting saturation = new SliderSetting(
+            "Saturation",
+            "3D world color saturation multiplier (0.0 = grayscale, 2.0 = vibrant)",
+            1.25, 0.0, 2.0, 0.05, "x",
+            () -> Boolean.TRUE.equals(customSaturation.getValue())
+    );
 
     public AtmosphereModule() {
         super(
@@ -224,9 +260,30 @@ public class AtmosphereModule extends VisualModule {
                 customFoliage,
                 foliageColor,
                 shadeVariation,
-                wind
+                wind,
+                customTime,
+                time,
+                weather,
+                customSaturation,
+                saturation
         );
         syncFoliageModesForSky();
+    }
+
+    public boolean isCustomTimeActive() {
+        return isEnabled() && Boolean.TRUE.equals(customTime.getValue());
+    }
+
+    public long getCustomTimeTicks() {
+        return Math.round(time.getValue());
+    }
+
+    public String getWeatherOverride() {
+        if (!isEnabled()) {
+            return WEATHER_DEFAULT;
+        }
+        String w = weather.getValue();
+        return w != null ? w : WEATHER_DEFAULT;
     }
 
     public static List<String> getFoliageColorsForSky(boolean customSkyEnabled, String skyName) {

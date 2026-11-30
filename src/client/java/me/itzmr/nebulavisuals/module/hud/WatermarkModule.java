@@ -60,7 +60,7 @@ public class WatermarkModule extends HudModule {
     );
 
     public WatermarkModule() {
-        super("Watermark", "Frosted glass HUD capsule with live client telemetry", true, 10.0f, 10.0f);
+        super("Watermark", "Frosted glass HUD capsule with live client telemetry", true, 0.005f, 0.009f);
         addSettings(
                 style,
                 brandStyle,

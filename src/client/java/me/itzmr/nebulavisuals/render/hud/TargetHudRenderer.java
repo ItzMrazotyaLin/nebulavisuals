@@ -4,6 +4,7 @@ import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.TargetHudModule;
+import me.itzmr.nebulavisuals.module.utilities.StreamerModeModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
 import me.itzmr.nebulavisuals.render.engine2d.animation.AnimationEngine;
 import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
@@ -54,6 +55,8 @@ public final class TargetHudRenderer {
     private static boolean inCombat = false;
     private static long lastAimNs = 0L;
     private static long lastCombatNs = 0L;
+    private static PlayerEntity extendedCombatTarget = null;
+    private static long extendedCombatNs = 0L;
     private static int lastTrackedPlayerId = -1;
     private static int lastProcessedAttackTime = -1;
     private static int lastProcessedAttackedTime = -1;
@@ -78,6 +81,41 @@ public final class TargetHudRenderer {
 
     private TargetHudRenderer() {}
 
+    public static void tick(MinecraftClient client) {
+        if (client == null || client.player == null || client.world == null) {
+            return;
+        }
+    }
+
+    public static void resetState() {
+        activeTarget = null;
+        inCombat = false;
+        lastAimNs = 0L;
+        lastCombatNs = 0L;
+        extendedCombatTarget = null;
+        extendedCombatNs = 0L;
+        lastTrackedPlayerId = -1;
+        lastProcessedAttackTime = -1;
+        lastProcessedAttackedTime = -1;
+        lastSnapshotUuid = null;
+        snapName = "Player";
+        snapHealth = 20.0f;
+        snapMaxHealth = 20.0f;
+        snapAbsorption = 0.0f;
+        snapDistance = 0.0f;
+        snapSelfTotalHp = 20.0f;
+        snapIsPreview = true;
+        snapHealthHidden = false;
+        snapHideDistance = false;
+        snapSkinId = null;
+        visAnim = 0.0f;
+        smoothX = -1.0f;
+        smoothY = -1.0f;
+        smoothHpRatio = 1.0f;
+        smoothAbsRatio = 0.0f;
+        lastTimeNs = 0L;
+    }
+
     public static boolean isInActiveCombat() {
         return inCombat && (System.nanoTime() - lastCombatNs) <= COMBAT_TIMEOUT_NS;
     }
@@ -87,7 +125,7 @@ public final class TargetHudRenderer {
      */
     public static void onPlayerAttack(PlayerEntity attacker, Entity target) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.player == null || attacker != client.player) {
+        if (client == null || client.player == null || client.world == null || attacker != client.player) {
             return;
         }
         if (target instanceof PlayerEntity targetPlayer && isValidPlayer(targetPlayer)) {
@@ -97,6 +135,8 @@ public final class TargetHudRenderer {
             activeTarget = targetPlayer;
             inCombat = true;
             lastCombatNs = System.nanoTime();
+            extendedCombatTarget = targetPlayer;
+            extendedCombatNs = lastCombatNs;
         }
     }
 
@@ -477,6 +517,39 @@ public final class TargetHudRenderer {
         return target;
     }
 
+    /**
+     * Резолвер активной боевой цели с расширенным окном (например, 12 секунд для {@code ArmorDurability}):
+     * возвращает последнего атакованного/атакующего игрока (или игрока в прицеле, пока идёт бой),
+     * полностью игнорируя мирных/посторонних игроков.
+     */
+    public static PlayerEntity resolveExtendedCombatTarget(MinecraftClient client, long timeoutNs) {
+        if (client == null || client.player == null || client.world == null) {
+            return null;
+        }
+        resolveCombatTarget(client);
+        long now = System.nanoTime();
+        if (inCombat && activeTarget != null) {
+            extendedCombatTarget = activeTarget;
+            extendedCombatNs = Math.max(extendedCombatNs, lastCombatNs);
+        } else if (client.targetedEntity instanceof PlayerEntity aimed
+                && extendedCombatTarget != null
+                && aimed == extendedCombatTarget
+                && (now - extendedCombatNs) <= timeoutNs) {
+            // Пока бой с целью активен, наведение прицелом продлевает таймер показа
+            extendedCombatNs = now;
+        }
+
+        if (extendedCombatTarget != null) {
+            boolean expired = (now - extendedCombatNs) > timeoutNs;
+            if (expired || !isValidPlayer(extendedCombatTarget)
+                    || extendedCombatTarget.squaredDistanceTo(client.player) > 64.0 * 64.0) {
+                extendedCombatTarget = null;
+                extendedCombatNs = 0L;
+            }
+        }
+        return extendedCombatTarget;
+    }
+
     private static PlayerEntity resolveCombatTarget(MinecraftClient client) {
         long now = System.nanoTime();
         if (client.player.getId() != lastTrackedPlayerId) {
@@ -487,9 +560,11 @@ public final class TargetHudRenderer {
             inCombat = false;
             lastAimNs = 0L;
             lastCombatNs = 0L;
+            extendedCombatTarget = null;
+            extendedCombatNs = 0L;
         }
 
-        // 1. Исходящий удар (PvP -> 3.0 сек)
+        // 1. Исходящий удар (PvP -> 3.0 сек / 12.0 сек для ArmorDurability)
         int attackTime = client.player.getLastAttackTime();
         if (attackTime != lastProcessedAttackTime) {
             lastProcessedAttackTime = attackTime;
@@ -498,10 +573,12 @@ public final class TargetHudRenderer {
                 activeTarget = (PlayerEntity) attacking;
                 inCombat = true;
                 lastCombatNs = now;
+                extendedCombatTarget = activeTarget;
+                extendedCombatNs = now;
             }
         }
 
-        // 2. Входящий урон от другого игрока (PvP -> 3.0 сек)
+        // 2. Входящий урон от другого игрока (PvP -> 3.0 сек / 12.0 сек для ArmorDurability)
         int attackedTime = client.player.getLastAttackedTime();
         if (attackedTime != lastProcessedAttackedTime) {
             lastProcessedAttackedTime = attackedTime;
@@ -510,6 +587,8 @@ public final class TargetHudRenderer {
                 activeTarget = (PlayerEntity) attacker;
                 inCombat = true;
                 lastCombatNs = now;
+                extendedCombatTarget = activeTarget;
+                extendedCombatNs = now;
             }
         }
 
@@ -593,7 +672,8 @@ public final class TargetHudRenderer {
             smoothAbsRatio = Math.clamp(absorption / maxHealth, 0.0f, 1.0f);
         }
 
-        snapName = target.getName() != null ? target.getName().getString() : "Player";
+        String rawName = target.getName() != null ? target.getName().getString() : "Player";
+        snapName = StreamerModeModule.spoofString(rawName);
         snapHealth = health;
         snapMaxHealth = maxHealth;
         snapAbsorption = absorption;

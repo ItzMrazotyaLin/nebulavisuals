@@ -10,6 +10,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
+import org.itzmr.nebulavisuals.client.NebulavisualsClient;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -61,6 +62,16 @@ public class MinecraftClientMixin {
         if (overlay == null) {
             ThemeManager.invalidateBlur();
         }
+    }
+
+    @Inject(method = "disconnect(Lnet/minecraft/client/gui/screen/Screen;ZZ)V", at = @At("HEAD"))
+    private void nebulavisuals$cleanupBeforeDisconnect(Screen disconnectionScreen, boolean transferring, boolean stopSound, CallbackInfo ci) {
+        NebulavisualsClient.onDisconnectOrWorldUnload();
+    }
+
+    @Inject(method = "disconnect(Lnet/minecraft/client/gui/screen/Screen;ZZ)V", at = @At("TAIL"))
+    private void nebulavisuals$cleanupAfterDisconnect(Screen disconnectionScreen, boolean transferring, boolean stopSound, CallbackInfo ci) {
+        NebulavisualsClient.onDisconnectOrWorldUnload();
     }
 
     @ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)

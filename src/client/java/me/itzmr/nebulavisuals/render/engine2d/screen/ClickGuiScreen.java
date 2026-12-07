@@ -132,6 +132,8 @@ public class ClickGuiScreen extends NebulaScreen {
     private float maxScroll = 0.0f;
     private SliderSetting activeSlider = null;
     private KeybindSetting listeningKeybind = null;
+    private StringSetting focusedStringSetting = null;
+
     private boolean accentPickerExpanded = false;
     private float accentPickerAnim = 0.0f;
     private boolean draggingColorHue = false;
@@ -194,12 +196,21 @@ public class ClickGuiScreen extends NebulaScreen {
         }
     }
 
+    private void stopFocusStringSetting() {
+        if (focusedStringSetting != null) {
+            focusedStringSetting.getInput().setFocused(false);
+            focusedStringSetting.syncFromInput();
+            focusedStringSetting = null;
+        }
+    }
+
     @Override
     public void removed() {
         openSessionActive = false;
         closing = false;
         activeSlider = null;
         stopListeningKeybind();
+        stopFocusStringSetting();
         accentPickerExpanded = false;
         accentPickerAnim = 0.0f;
         draggingColorHue = false;
@@ -211,6 +222,9 @@ public class ClickGuiScreen extends NebulaScreen {
         pendingConfirmAction = null;
         pendingConfirmTarget = null;
         confirmModalAnim = 0.0f;
+        frameBlur = null;
+        frameBlurredTex = 0;
+        frameBlurFade = 0.0f;
         closeAllDropdownsImmediate();
         updateLinkCursor(false);
         super.removed();
@@ -378,6 +392,8 @@ public class ClickGuiScreen extends NebulaScreen {
                     float cur = modeChevronAnims.getOrDefault(ms, 0.0f);
                     float next = AnimationEngine.expLerp(cur, ms == openModeDropdown ? 1.0f : 0.0f, 18.0f, dt);
                     modeChevronAnims.put(ms, next);
+                } else if (s instanceof StringSetting strSetting) {
+                    strSetting.getInput().tick(dt);
                 }
             }
         }
@@ -448,7 +464,7 @@ public class ClickGuiScreen extends NebulaScreen {
         float boxPadY = winH < 360.0f ? 6.0f : 11.0f;
         float btnGap = winH < 360.0f ? 4.0f : 7.0f;
 
-        // Динамический расчёт под 8 вкладок (TOP_TABS + BOTTOM_TABS)
+        // Динамический расчёт под 7 вкладок (TOP_TABS + BOTTOM_TABS)
         int totalBtns = TOP_TABS.length + BOTTOM_TABS.length;
         int totalGaps = (TOP_TABS.length - 1) + (BOTTOM_TABS.length - 1);
         float availForBtns = winH - outerPad * 2.0f - brandH - sectionGap * 2.0f - boxPadY * 4.0f - btnGap * totalGaps;
@@ -2166,7 +2182,7 @@ public class ClickGuiScreen extends NebulaScreen {
                 float cardH = 54.0f + (expProgress > 0.001f ? computeSettingsHeight(m) * expProgress : 0.0f);
                 if (curY + cardH >= listY && curY <= listBottom && !(expProgress > 0.001f && expProgress < 0.999f)) {
                     renderModuleCardTexts(batch, m, listX, curY, listW, expProgress, listY, listBottom,
-                            cx, cy, scale, alpha, expProgress >= 0.999f);
+                            cx, cy, scale, alpha, expProgress >= 0.999f, mx);
                 }
                 curY += cardH + 10.0f;
             }
@@ -2254,6 +2270,7 @@ public class ClickGuiScreen extends NebulaScreen {
         if (s instanceof BooleanSetting) return 32.0f;
         if (s instanceof SliderSetting) return 42.0f;
         if (s instanceof ColorSetting cs && cs == expandedModuleColor) return 76.0f;
+        if (s instanceof StringSetting) return 34.0f;
         return 34.0f;
     }
 
@@ -2263,7 +2280,7 @@ public class ClickGuiScreen extends NebulaScreen {
         float uiOpacity = ClientSettings.getUiOpacity();
         renderModuleCardShapes(batch, m, x, y, w, h, expProgress, clipTop, clipBottom, cx, cy, scale, alpha, uiOpacity, mx, my, false);
         renderModuleCardIcons(batch, m, x, y, w, expProgress, cx, cy, scale, alpha, mx, my);
-        renderModuleCardTexts(batch, m, x, y, w, expProgress, clipTop, clipBottom, cx, cy, scale, alpha, false);
+        renderModuleCardTexts(batch, m, x, y, w, expProgress, clipTop, clipBottom, cx, cy, scale, alpha, false, mx);
 
         float eased = Math.clamp(expProgress, 0.0f, 1.0f);
         float contentAlpha = Math.clamp((eased - 0.12f) / 0.75f, 0.0f, 1.0f);
@@ -2287,7 +2304,7 @@ public class ClickGuiScreen extends NebulaScreen {
         );
         renderModuleSettingsShapes(batch, m, x, drawerY + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha, mx, my);
         renderModuleSettingsIcons(batch, m, x, drawerY + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha, mx, my);
-        renderModuleSettingsTexts(batch, m, x, drawerY + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha);
+        renderModuleSettingsTexts(batch, m, x, drawerY + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha, mx);
         batch.endScissor();
     }
 
@@ -2403,7 +2420,7 @@ public class ClickGuiScreen extends NebulaScreen {
 
     private void renderModuleCardTexts(RenderBatch2D batch, VisualModule m, float x, float y, float w, float expProgress,
                                        float clipTop, float clipBottom,
-                                       float cx, float cy, float scale, float alpha, boolean includeDrawerSettings) {
+                                       float cx, float cy, float scale, float alpha, boolean includeDrawerSettings, float mx) {
         float hAnim = m.getHoverAnim().getValue();
         float tAnim = m.getToggleAnim().getValue();
         int titleCol = ColorUtil.lerp(ThemeManager.textSecondary(alpha), ThemeManager.textPrimary(alpha), Math.max(hAnim, tAnim));
@@ -2436,7 +2453,7 @@ public class ClickGuiScreen extends NebulaScreen {
         }
         float innerAlpha = alpha * contentAlpha;
         float slideOffsetY = (1.0f - eased) * -8.0f;
-        renderModuleSettingsTexts(batch, m, x, y + 54.0f + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha);
+        renderModuleSettingsTexts(batch, m, x, y + 54.0f + 8.0f + slideOffsetY, w, clipTop, clipBottom, cx, cy, scale, innerAlpha, mx);
     }
 
     private void renderModuleSettingsShapes(RenderBatch2D batch, VisualModule m, float cardX, float startY, float cardW,
@@ -2488,7 +2505,7 @@ public class ClickGuiScreen extends NebulaScreen {
 
     private void renderModuleSettingsTexts(RenderBatch2D batch, VisualModule m, float cardX, float startY, float cardW,
                                            float clipTop, float clipBottom,
-                                           float cx, float cy, float scale, float innerAlpha) {
+                                           float cx, float cy, float scale, float innerAlpha, float mx) {
         float curSetY = startY;
         float sx = cardX + 16.0f;
         float sw = cardW - 32.0f;
@@ -2508,6 +2525,8 @@ public class ClickGuiScreen extends NebulaScreen {
                     renderActionSettingTexts(batch, as, sx, curSetY, sw, cx, cy, scale, innerAlpha);
                 } else if (s instanceof ColorSetting cs) {
                     renderColorSettingTexts(batch, cs, sx, curSetY, sw, cx, cy, scale, innerAlpha);
+                } else if (s instanceof StringSetting strSetting) {
+                    renderStringSetting(batch, strSetting, sx, curSetY, sw, cx, cy, scale, innerAlpha, mx);
                 }
             }
             curSetY += rowH;
@@ -3085,6 +3104,35 @@ public class ClickGuiScreen extends NebulaScreen {
         );
     }
 
+    private TriggerBoxBounds computeStringInputBounds(float x, float y, float w) {
+        float boxW = Math.clamp(w * 0.48f, 112.0f, 185.0f);
+        float boxH = 22.0f;
+        float boxX = x + w - 4.0f - boxW;
+        float boxY = y + 5.0f;
+        return new TriggerBoxBounds(boxX, boxY, boxW, boxH);
+    }
+
+    private void renderStringSetting(RenderBatch2D batch, StringSetting strSetting, float x, float y, float w,
+                                     float cx, float cy, float scale, float alpha, float mx) {
+        FontRenderer.drawText(
+                batch,
+                LocalizationManager.settingName(strSetting.getName()),
+                scaleX(x + 4.0f, cx, scale),
+                scaleY(y + 8.0f, cy, scale),
+                12.0f * scale,
+                ThemeManager.textSecondary(alpha)
+        );
+        TriggerBoxBounds b = computeStringInputBounds(x, y, w);
+        strSetting.getInput().renderCompact(
+                batch,
+                b.x, b.y, b.w, b.h,
+                strSetting.getPlaceholder(), false,
+                11.0f, 9.0f, 6.5f,
+                cx, cy, scale, alpha,
+                canvasWidth, canvasHeight, mx
+        );
+    }
+
     private float computeSettingsHeight(VisualModule m) {
         float h = 8.0f;
         for (Setting<?> s : m.getSettings()) {
@@ -3217,6 +3265,7 @@ public class ClickGuiScreen extends NebulaScreen {
         // 2. Клики внутри активной контент-зоны
 
         if (!isInside(mx, my, zoneX, zoneY, zoneW, zoneH)) {
+            stopFocusStringSetting();
             return false;
         }
 
@@ -3392,6 +3441,7 @@ public class ClickGuiScreen extends NebulaScreen {
             targetScroll = 0.0f;
             activeSlider = null;
             stopListeningKeybind();
+            stopFocusStringSetting();
             draggingColorHue = false;
             expandedModuleColor = null;
             draggingModuleColor = null;
@@ -3671,6 +3721,7 @@ public class ClickGuiScreen extends NebulaScreen {
         float listH = zoneH - (listY - zoneY) - 16.0f;
 
         if (!isInside(mx, my, listX, listY, listW, listH)) {
+            stopFocusStringSetting();
             if (openModeDropdown != null) {
                 openModeDropdown = null;
                 return true;
@@ -3828,12 +3879,25 @@ public class ClickGuiScreen extends NebulaScreen {
                             return true;
                         }
                         curSetY += rowH;
+                    } else if (s instanceof StringSetting strSetting) {
+                        TriggerBoxBounds sb = computeStringInputBounds(listX + 16.0f, curSetY, listW - 32.0f);
+                        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT
+                                && strSetting.getInput().mouseClicked(mx, my, sb.x, sb.y, sb.w, sb.h)) {
+                            if (focusedStringSetting != null && focusedStringSetting != strSetting) {
+                                focusedStringSetting.getInput().setFocused(false);
+                                focusedStringSetting.syncFromInput();
+                            }
+                            focusedStringSetting = strSetting;
+                            return true;
+                        }
+                        curSetY += getSettingRowHeight(strSetting);
                     }
                 }
             }
 
             curY += cardH + 10.0f;
         }
+        stopFocusStringSetting();
         return false;
     }
 
@@ -3868,6 +3932,9 @@ public class ClickGuiScreen extends NebulaScreen {
     @Override
     protected boolean onMouseReleased(float mouseX, float mouseY, int button) {
         boolean handled = false;
+        if (focusedStringSetting != null) {
+            focusedStringSetting.getInput().mouseReleased();
+        }
         if (draggingColorHue) {
             draggingColorHue = false;
             handled = true;
@@ -3890,7 +3957,10 @@ public class ClickGuiScreen extends NebulaScreen {
         if (currentTab == UiTab.CONFIGS && pendingConfirmAction != null) {
             return true;
         }
-        if (closing || maxScroll <= 0.0f || currentTab == UiTab.ABOUT) {
+        if (closing || currentTab == UiTab.ABOUT) {
+            return false;
+        }
+        if (maxScroll <= 0.0f) {
             return false;
         }
         if (openModeDropdown != null || settingsLangDropdownOpen || settingsThemeDropdownOpen) {
@@ -3911,6 +3981,20 @@ public class ClickGuiScreen extends NebulaScreen {
             }
             stopListeningKeybind();
             return true;
+        }
+
+        if (focusedStringSetting != null && focusedStringSetting.getInput().isFocused()) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                stopFocusStringSetting();
+                return true;
+            }
+            if (focusedStringSetting.getInput().keyPressed(keyCode, modifiers, client)) {
+                focusedStringSetting.syncFromInput();
+                return true;
+            }
+            if (keyCode != GLFW.GLFW_KEY_RIGHT_SHIFT) {
+                return true;
+            }
         }
 
         if (currentTab == UiTab.CONFIGS && pendingConfirmAction != null) {
@@ -3991,6 +4075,13 @@ public class ClickGuiScreen extends NebulaScreen {
 
     @Override
     protected boolean onCharTyped(char chr, int modifiers) {
+        if (focusedStringSetting != null && focusedStringSetting.getInput().isFocused()) {
+            if (focusedStringSetting.getInput().charTyped(chr, modifiers)) {
+                focusedStringSetting.syncFromInput();
+                return true;
+            }
+            return false;
+        }
         if (currentTab != UiTab.CONFIGS) {
             return false;
         }

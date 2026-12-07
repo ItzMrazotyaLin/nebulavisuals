@@ -31,16 +31,43 @@ public class KeybindSetting extends Setting<Integer> {
         return MOUSE_CODE_BASE - glfwMouseButton;
     }
 
+    public static boolean isMouseCode(int code) {
+        return code <= MOUSE_CODE_BASE;
+    }
+
+    public static int decodeMouseButton(int code) {
+        return isMouseCode(code) ? (MOUSE_CODE_BASE - code) : -1;
+    }
+
+    public static String formatDisplay(int code, boolean listening) {
+        if (listening) {
+            return "...";
+        }
+        if (code == UNBOUND) {
+            return "NONE";
+        }
+        if (isMouseCode(code)) {
+            int btn = decodeMouseButton(code);
+            return switch (btn) {
+                case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "LMB";
+                case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "RMB";
+                case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "MMB";
+                default -> "MOUSE" + (btn + 1);
+            };
+        }
+        return formatKeyName(code);
+    }
+
     public boolean isBound() {
         return value != null && value != UNBOUND;
     }
 
     public boolean isMouseButton() {
-        return value != null && value <= MOUSE_CODE_BASE;
+        return value != null && isMouseCode(value);
     }
 
     public int getMouseButton() {
-        return isMouseButton() ? (MOUSE_CODE_BASE - value) : -1;
+        return value != null ? decodeMouseButton(value) : -1;
     }
 
     public int getKeyCode() {
@@ -80,22 +107,7 @@ public class KeybindSetting extends Setting<Integer> {
     }
 
     public String getDisplayName() {
-        if (listening) {
-            return "...";
-        }
-        if (!isBound()) {
-            return "NONE";
-        }
-        if (isMouseButton()) {
-            int btn = getMouseButton();
-            return switch (btn) {
-                case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "LMB";
-                case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "RMB";
-                case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "MMB";
-                default -> "MOUSE" + (btn + 1);
-            };
-        }
-        return formatKeyName(value);
+        return formatDisplay(getKeyCode(), listening);
     }
 
     private static String formatKeyName(int key) {

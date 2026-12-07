@@ -26,6 +26,7 @@ public final class IconAtlas {
         PALETTE(0xE40A, 0),     // 58378: palette (Utilities)
         FUN(0xEA65, 0),         // procedural cosmic sparkle (Fun)
         SETTINGS(0xE8B8, 0),    // 59576: settings (Settings)
+        KEYBOARD(0xE312, 0),    // 58130: keyboard (Binds)
         BOLT(0xE3E7, 0),        // 58343: bolt (Optimization)
         FOLDER(0xE2C7, 0),      // 58055: folder (Configs)
         REFRESH(0xE5D5, 0),     // 58837: refresh

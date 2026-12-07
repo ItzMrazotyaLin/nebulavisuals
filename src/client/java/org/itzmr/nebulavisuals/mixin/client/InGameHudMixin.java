@@ -5,6 +5,7 @@ import me.itzmr.nebulavisuals.module.utilities.NoRenderModule;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.render.engine2d.PlayerListHudAccess;
 import me.itzmr.nebulavisuals.render.engine2d.screen.ClickGuiScreen;
+import me.itzmr.nebulavisuals.render.engine2d.screen.ViewModelEditorScreen;
 import me.itzmr.nebulavisuals.render.hud.ArmorRenderer;
 import me.itzmr.nebulavisuals.render.hud.CooldownsRenderer;
 import me.itzmr.nebulavisuals.render.hud.PotionsRenderer;
@@ -42,9 +43,16 @@ public class InGameHudMixin {
     @Unique private long nebulavisuals$hotbarLastNs = 0L;
     @Unique private boolean nebulavisuals$pushedHotbarSlide = false;
 
+    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    private void nebulavisuals$hideAllHudDuringViewModelEditor(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+        if (this.client != null && this.client.currentScreen instanceof ViewModelEditorScreen) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "render", at = @At("TAIL"))
     private void nebulavisuals$renderHudIconsAndSprites(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
-        if (this.client == null) {
+        if (this.client == null || this.client.player == null || this.client.world == null) {
             return;
         }
         float tickProgress = tickCounter != null ? tickCounter.getTickProgress(false) : 0.0f;

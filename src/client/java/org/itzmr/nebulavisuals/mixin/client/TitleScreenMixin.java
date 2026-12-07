@@ -1,11 +1,13 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.render.engine2d.screen.NebulaTitleScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
+import org.itzmr.nebulavisuals.client.NebulavisualsClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,6 +21,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class TitleScreenMixin extends Screen {
     protected TitleScreenMixin(Text title) {
         super(title);
+    }
+
+    @Inject(method = "init", at = @At("HEAD"))
+    private void nebulavisuals$clearBlurAndHudOnTitleInit(CallbackInfo ci) {
+        ThemeManager.invalidateBlur();
+        if (this.client == null || this.client.player == null || this.client.world == null) {
+            NebulavisualsClient.onDisconnectOrWorldUnload();
+        }
     }
 
     @Inject(method = "init", at = @At("TAIL"))

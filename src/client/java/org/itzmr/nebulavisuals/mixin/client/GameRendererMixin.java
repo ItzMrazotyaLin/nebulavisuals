@@ -1,8 +1,12 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.optimization.UnfocusModeModule;
 import me.itzmr.nebulavisuals.module.utilities.NoRenderModule;
+import me.itzmr.nebulavisuals.render.engine2d.GameRendererAccess;
+import me.itzmr.nebulavisuals.render.engine2d.screen.ViewModelEditorScreen;
+import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 import org.objectweb.asm.Opcodes;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
@@ -14,15 +18,19 @@ import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
 import me.itzmr.nebulavisuals.render.hud.PotionsRenderer;
 import me.itzmr.nebulavisuals.render.hud.TargetHudRenderer;
 import me.itzmr.nebulavisuals.render.hud.WatermarkRenderer;
+import me.itzmr.nebulavisuals.render.visuals.ArmorDurabilityRenderer;
 import me.itzmr.nebulavisuals.render.visuals.AtmosphereSaturationRenderer;
 import me.itzmr.nebulavisuals.render.visuals.MotionBlurRenderer;
 import me.itzmr.nebulavisuals.render.visuals.SixteenBitRenderer;
 import me.itzmr.nebulavisuals.render.visuals.TntTimerRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.option.Perspective;
+import net.minecraft.client.render.BufferBuilderStorage;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.render.command.RenderDispatcher;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffects;
@@ -42,10 +50,55 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * чтобы DrawContext / GuiRenderState не перекрывал наш прямой 2D-батчер и KawaseBlur.
  */
 @Mixin(GameRenderer.class)
-public class GameRendererMixin {
+public abstract class GameRendererMixin implements GameRendererAccess {
     @Shadow @Final private MinecraftClient client;
+    @Shadow @Final private RenderDispatcher entityRenderDispatcher;
+    @Shadow @Final private BufferBuilderStorage buffers;
+    @Shadow @Final private Camera camera;
 
-    @Inject(method = "render", at = @At("HEAD"), require = 0)
+    @Shadow public abstract Matrix4f getBasicProjectionMatrix(float fovDegrees);
+    @Shadow protected abstract float getFov(Camera camera, float tickProgress, boolean changingFov);
+
+    @Override
+    public void nebulavisuals$flushHandCommands() {
+        if (this.entityRenderDispatcher != null) {
+            this.entityRenderDispatcher.render();
+        }
+        if (this.buffers != null && this.buffers.getEntityVertexConsumers() != null) {
+            this.buffers.getEntityVertexConsumers().draw();
+        }
+    }
+
+    @Inject(method = "renderHand", at = @At("HEAD"), require = 0)
+    private void nebulavisuals$prepareHandCaptureAndProjection(float tickProgress, boolean sleeping, Matrix4f positionMatrix, CallbackInfo ci) {
+        if (ViewModelEditorScreen.getActiveEditor() != null && this.camera != null) {
+            ViewModelEditorScreen.beginFrameCapture();
+            ViewModelEditorScreen.captureHandProjectionMatrix(
+                    this.getBasicProjectionMatrix(this.getFov(this.camera, tickProgress, false))
+            );
+        }
+    }
+
+    @Redirect(
+            method = "renderHand",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/option/Perspective;isFirstPerson()Z"
+            ),
+            require = 0
+    )
+    private boolean nebulavisuals$forceFirstPersonInViewModelEditor(Perspective perspective) {
+        if (ViewModelEditorScreen.getActiveEditor() != null) {
+            return true;
+        }
+        return perspective.isFirstPerson();
+    }
+
+    @Inject(
+            method = "render",
+            at = @At("HEAD"),
+            require = 0
+    )
     private void nebulavisuals$applyRetroLagPacing(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
         SixteenBitRenderer.applyLagSimulation(this.client);
     }
@@ -72,6 +125,12 @@ public class GameRendererMixin {
             )
     )
     private void nebulavisuals$renderLayeredHudGlassBeforeGui(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+        if (this.client == null || this.client.player == null || this.client.world == null) {
+            return;
+        }
+        if (this.client.currentScreen instanceof ViewModelEditorScreen) {
+            return;
+        }
         CooldownsRenderer.renderGlassBackgrounds(this.client);
         ArmorRenderer.renderGlassBackgrounds(this.client);
         PotionsRenderer.renderGlassBackgrounds(this.client);
@@ -86,9 +145,16 @@ public class GameRendererMixin {
             )
     )
     private void nebulavisuals$renderCustomHud(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+        if (this.client == null || this.client.player == null || this.client.world == null) {
+            return;
+        }
+        if (this.client.currentScreen instanceof ViewModelEditorScreen) {
+            return;
+        }
         HudEditor.beginFrame(this.client);
         me.itzmr.nebulavisuals.render.visuals.PredictionsRenderer.renderFlightBadgeOverlay(this.client);
         TntTimerRenderer.renderOverlays(this.client);
+        ArmorDurabilityRenderer.renderOverlays(this.client);
         me.itzmr.nebulavisuals.render.hud.CrosshairRenderer.render(this.client);
         WatermarkRenderer.render(this.client);
         TargetHudRenderer.render(this.client);

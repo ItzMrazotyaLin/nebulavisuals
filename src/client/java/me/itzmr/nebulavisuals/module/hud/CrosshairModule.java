@@ -5,6 +5,8 @@ import me.itzmr.nebulavisuals.module.Category;
 import me.itzmr.nebulavisuals.module.ModeSetting;
 import me.itzmr.nebulavisuals.module.SliderSetting;
 import me.itzmr.nebulavisuals.module.VisualModule;
+import me.itzmr.nebulavisuals.render.hud.CrosshairRenderer;
+import net.minecraft.client.MinecraftClient;
 
 import java.util.List;
 
@@ -68,5 +70,19 @@ public class CrosshairModule extends VisualModule {
                 showInThirdPerson,
                 colorMode
         );
+    }
+
+    public void render(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        CrosshairRenderer.render(mc);
+    }
+
+    public void tick(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        CrosshairRenderer.tick(mc);
+    }
+
+    public void resetState() {
+        CrosshairRenderer.resetState();
     }
 }

@@ -3,6 +3,7 @@ package me.itzmr.nebulavisuals.module.hud;
 import me.itzmr.nebulavisuals.module.Category;
 import me.itzmr.nebulavisuals.module.ModeSetting;
 import me.itzmr.nebulavisuals.module.VisualModule;
+import net.minecraft.client.MinecraftClient;
 
 import java.util.List;
 
@@ -22,5 +23,13 @@ public class BossbarChangerModule extends VisualModule {
     public BossbarChangerModule() {
         super("BossbarChanger", "Move vanilla boss bars to Left, Center, or Right", Category.HUD, false);
         addSettings(position);
+    }
+
+    public void render(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+    }
+
+    public void tick(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
     }
 }

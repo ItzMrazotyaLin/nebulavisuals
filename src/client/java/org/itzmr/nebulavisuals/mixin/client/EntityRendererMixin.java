@@ -1,10 +1,12 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
+import me.itzmr.nebulavisuals.module.utilities.StreamerModeModule;
 import me.itzmr.nebulavisuals.render.visuals.DynamicLightsHelper;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.state.EntityRenderState;
 import net.minecraft.entity.Entity;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.Vec3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,6 +21,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin<T extends Entity, S extends EntityRenderState> {
+
+    @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true, require = 0)
+    private void nebulavisuals$spoofEntityDisplayName(T entity, CallbackInfoReturnable<Text> cir) {
+        Text original = cir.getReturnValue();
+        Text spoofed = StreamerModeModule.spoofText(original);
+        if (spoofed != original) {
+            cir.setReturnValue(spoofed);
+        }
+    }
 
     @Inject(method = "updateRenderState", at = @At("TAIL"), require = 0)
     private void nebulavisuals$applyDynamicLightToState(T entity, S state, float tickProgress, CallbackInfo ci) {

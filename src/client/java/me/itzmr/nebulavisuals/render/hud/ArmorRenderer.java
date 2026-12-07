@@ -62,8 +62,30 @@ public final class ArmorRenderer {
 
     private ArmorRenderer() {}
 
+    public static void tick(MinecraftClient client) {
+        if (client == null || client.player == null || client.world == null) {
+            return;
+        }
+    }
+
+    public static void resetState() {
+        PIECES.clear();
+        framePrepared = false;
+        lastTimeNs = 0L;
+        fadeAlpha = 0.0f;
+        smoothX = -1.0f;
+        smoothY = -1.0f;
+        frameCanvasW = 0.0f;
+        frameCanvasH = 0.0f;
+        frameScaledW = 0.0f;
+        frameScaledH = 0.0f;
+    }
+
     public static void prepareAndRenderIcons(DrawContext context, MinecraftClient client) {
         framePrepared = false;
+        if (client == null || client.player == null || client.world == null) {
+            return;
+        }
         if (HudGlassHelper.shouldSkipHud(client)) {
             return;
         }
@@ -170,6 +192,10 @@ public final class ArmorRenderer {
     }
 
     public static void renderGlassBackgrounds(MinecraftClient client) {
+        if (client == null || client.player == null || client.world == null || HudGlassHelper.shouldSkipHud(client)) {
+            framePrepared = false;
+            return;
+        }
         if (!framePrepared || PIECES.isEmpty()) {
             return;
         }

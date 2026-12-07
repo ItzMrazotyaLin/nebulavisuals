@@ -113,24 +113,47 @@ public class KawaseBlur implements AutoCloseable {
     }
 
     /**
-     * Полностью сбрасывает кэшированные FBO и текстуры размытия (например, при смене темы Light/Dark),
-     * чтобы исключить просвечивание старых кадров предыдущей темы.
+     * Полностью очищает и сбрасывает кэшированные FBO и текстуры размытия (при отключении от сервера,
+     * открытии экранов меню или смене темы Light/Dark), чтобы исключить отпечаток старых кадров.
      */
     public void invalidate() {
         pendingInvalidate = true;
+        lastLightTex = 0;
+        boundReadTex = 0;
         if (RenderSystem.isOnRenderThread()) {
             stateBackup.push();
             try {
+                clearFbosLocked();
                 deleteFbos();
                 this.width = 0;
                 this.height = 0;
                 this.fboWidth = 0;
                 this.fboHeight = 0;
+                this.loggedBlurDiag = false;
                 pendingInvalidate = false;
             } finally {
                 stateBackup.pop();
             }
         }
+    }
+
+    /**
+     * Принудительно очищает оба FBO размытия прозрачным цветом (0, 0, 0, 0).
+     */
+    private void clearFbosLocked() {
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        GL11.glColorMask(true, true, true, true);
+        GL11.glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        if (pingFbo != 0) {
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pingFbo);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        }
+        if (pongFbo != 0) {
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pongFbo);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        }
+        lastLightTex = 0;
+        boundReadTex = 0;
     }
 
     /**
@@ -188,14 +211,7 @@ public class KawaseBlur implements AutoCloseable {
         }
 
         // Очищаем свежесозданные ping/pong буферы от мусорных пикселей VRAM предыдущих экранов (SplashOverlay и т.д.)
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
-        GL11.glColorMask(true, true, true, true);
-        GL11.glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pingFbo);
-        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pongFbo);
-        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-
+        clearFbosLocked();
         lastLightTex = pongTex;
     }
 
@@ -343,6 +359,9 @@ public class KawaseBlur implements AutoCloseable {
     }
 
     public int getLightTextureId() {
+        if (pendingInvalidate) {
+            return 0;
+        }
         return lastLightTex != 0 ? lastLightTex : pingTex;
     }
 

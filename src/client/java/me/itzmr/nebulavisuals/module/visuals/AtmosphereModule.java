@@ -34,9 +34,8 @@ public class AtmosphereModule extends VisualModule {
     public static final String WEATHER_DEFAULT = "Default";
     public static final String WEATHER_CLEAR = "Clear";
     public static final String WEATHER_RAIN = "Rain";
-    public static final String WEATHER_THUNDER = "Thunder";
     public static final List<String> WEATHER_MODES = List.of(
-            WEATHER_DEFAULT, WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER
+            WEATHER_DEFAULT, WEATHER_CLEAR, WEATHER_RAIN
     );
 
     // 3 обычных неба

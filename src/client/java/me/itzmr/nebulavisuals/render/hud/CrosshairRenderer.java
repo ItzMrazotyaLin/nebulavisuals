@@ -25,6 +25,18 @@ public final class CrosshairRenderer {
 
     private CrosshairRenderer() {}
 
+    public static void tick(MinecraftClient client) {
+        if (client == null || client.player == null || client.world == null) {
+            return;
+        }
+    }
+
+    public static void resetState() {
+        dynamicSpread = 0.0f;
+        targetHighlight = 0.0f;
+        lastTimeNs = 0L;
+    }
+
     public static void render(MinecraftClient client) {
         if (client == null || client.world == null || client.player == null || client.getWindow() == null) {
             return;

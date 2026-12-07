@@ -48,7 +48,29 @@ public final class KeystrokesRenderer {
 
     private KeystrokesRenderer() {}
 
+    public static void tick(MinecraftClient client) {
+        if (client == null || client.player == null || client.world == null) {
+            return;
+        }
+    }
+
+    public static void resetState() {
+        java.util.Arrays.fill(LMB_TIMES, 0L);
+        java.util.Arrays.fill(RMB_TIMES, 0L);
+        java.util.Arrays.fill(KEY_PRESS_ANIM, 0.0f);
+        lmbCursor = 0;
+        rmbCursor = 0;
+        lastTimeNs = 0L;
+        fadeAlpha = 0.0f;
+        smoothX = -1.0f;
+        smoothY = -1.0f;
+    }
+
     public static void onMouseClick(int button) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.player == null || mc.world == null) {
+            return;
+        }
         long now = System.nanoTime();
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             LMB_TIMES[lmbCursor] = now;

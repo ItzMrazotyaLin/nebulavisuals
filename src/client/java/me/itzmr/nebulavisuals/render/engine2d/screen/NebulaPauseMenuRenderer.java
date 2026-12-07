@@ -10,6 +10,7 @@ import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
 import me.itzmr.nebulavisuals.render.engine2d.blur.KawaseBlur;
 import me.itzmr.nebulavisuals.render.engine2d.font.FontRenderer;
 import me.itzmr.nebulavisuals.render.engine2d.util.ColorUtil;
+import me.itzmr.nebulavisuals.render.engine2d.util.IconAtlas;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.GameMenuScreen;
@@ -36,6 +37,7 @@ public final class NebulaPauseMenuRenderer {
 
     public static void render(GameMenuScreen screen,
                               @Nullable ButtonWidget exitButton,
+                              @Nullable ButtonWidget bindsButton,
                               Map<ClickableWidget, Float> hoverStates,
                               int mouseX,
                               int mouseY) {
@@ -111,7 +113,7 @@ public final class NebulaPauseMenuRenderer {
             );
 
             for (ClickableWidget widget : widgets) {
-                renderPillWidget(batch, widget, exitButton, hoverStates, mouseX, mouseY, cx, cy, scale, alpha, accent, closing, dt);
+                renderPillWidget(batch, widget, exitButton, bindsButton, hoverStates, mouseX, mouseY, cx, cy, scale, alpha, accent, closing, dt);
             }
         } finally {
             batch.end();
@@ -121,6 +123,7 @@ public final class NebulaPauseMenuRenderer {
     private static void renderPillWidget(RenderBatch2D batch,
                                          ClickableWidget widget,
                                          @Nullable ButtonWidget exitButton,
+                                         @Nullable ButtonWidget bindsButton,
                                          Map<ClickableWidget, Float> hoverStates,
                                          int mouseX,
                                          int mouseY,
@@ -145,8 +148,9 @@ public final class NebulaPauseMenuRenderer {
         hoverStates.put(widget, hAnim);
 
         boolean isExit = (widget == exitButton);
+        boolean isBinds = (widget == bindsButton);
         float drawX = scaleCoord(x, cx, scale);
-        float drawY = scaleCoord(y, cy, scale);
+        float drawY = scaleYOrX(y, cy, scale);
         float drawW = w * scale;
         float drawH = h * scale;
         float radius = drawH * 0.5f;
@@ -176,25 +180,54 @@ public final class NebulaPauseMenuRenderer {
         String label = widget.getMessage() != null ? widget.getMessage().getString() : "";
         if (!label.isEmpty()) {
             float baseFontSize = h <= 18.0f ? 8.2f : (h <= 22.0f ? 8.8f : 9.6f);
-            float maxTextW = Math.max(16.0f, w - 12.0f);
+            float maxTextW = Math.max(16.0f, w - (isBinds ? 28.0f : 12.0f));
             float measured = FontRenderer.getWidth(label, baseFontSize);
             if (measured > maxTextW && measured > 1.0f) {
                 baseFontSize = Math.max(6.8f, baseFontSize * (maxTextW / measured));
+                measured = FontRenderer.getWidth(label, baseFontSize);
             }
             float scaledFont = baseFontSize * scale;
             float textY = drawY + Math.max(1.0f, (drawH - FontRenderer.getHeight(scaledFont)) * 0.5f);
             int textColor = isExit
                     ? ThemeManager.exitCapsuleText(hoverVal, 0.0f, alpha)
                     : ThemeManager.capsuleText(active, hoverVal, alpha);
-            FontRenderer.drawCenteredText(
-                    batch,
-                    label,
-                    drawX + drawW * 0.5f,
-                    textY,
-                    scaledFont,
-                    textColor
-            );
+            if (isBinds) {
+                float iconSize = 10.5f * scale;
+                float gap = 5.0f * scale;
+                float textW = measured * scale;
+                float totalW = iconSize + gap + textW;
+                float startX = drawX + (drawW - totalW) * 0.5f;
+                IconAtlas.drawIcon(
+                        batch,
+                        IconAtlas.Icon.KEYBOARD,
+                        startX + iconSize * 0.5f,
+                        drawY + drawH * 0.5f,
+                        iconSize,
+                        ColorUtil.lerp(textColor, ThemeManager.accentForText(accent, alpha), 0.35f + 0.45f * hoverVal)
+                );
+                FontRenderer.drawText(
+                        batch,
+                        label,
+                        startX + iconSize + gap,
+                        textY,
+                        scaledFont,
+                        textColor
+                );
+            } else {
+                FontRenderer.drawCenteredText(
+                        batch,
+                        label,
+                        drawX + drawW * 0.5f,
+                        textY,
+                        scaledFont,
+                        textColor
+                );
+            }
         }
+    }
+
+    private static float scaleYOrX(float coord, float center, float scale) {
+        return center + (coord - center) * scale;
     }
 
     private static float scaleCoord(float coord, float center, float scale) {

@@ -153,9 +153,25 @@ public final class NotificationsRenderer {
         }
     }
 
+    public static void resetState() {
+        synchronized (TOASTS) {
+            TOASTS.clear();
+        }
+        WARNED_DURABILITY_ITEMS.clear();
+        TRACKED_EFFECTS.clear();
+        lastTimeNs = 0L;
+        smoothX = -1.0f;
+        smoothY = -1.0f;
+    }
+
     public static void onClientTick(MinecraftClient client) {
+        if (client == null || client.player == null || client.world == null) {
+            WARNED_DURABILITY_ITEMS.clear();
+            TRACKED_EFFECTS.clear();
+            return;
+        }
         NotificationsHudModule module = ModuleManager.getNotificationsHudModule();
-        if (module == null || !module.isEnabled() || client == null || client.player == null || client.world == null) {
+        if (module == null || !module.isEnabled()) {
             WARNED_DURABILITY_ITEMS.clear();
             TRACKED_EFFECTS.clear();
             return;
@@ -269,7 +285,8 @@ public final class NotificationsRenderer {
     }
 
     public static void render(MinecraftClient client) {
-        if (client == null || client.getWindow() == null || client.options.hudHidden) {
+        if (client == null || client.player == null || client.world == null
+                || client.getWindow() == null || client.options.hudHidden) {
             return;
         }
         if (client.currentScreen != null

@@ -116,6 +116,7 @@ public final class LocalizationManager {
 
     static {
         // --- Вкладки сайдбара (категории Visuals / HUD / Utilities всегда на английском) ---
+        TABS_RU.put("Binds", "Бинды");
         TABS_RU.put("Settings", "Настройки");
         TABS_RU.put("Optimization", "Оптимизация");
         TABS_RU.put("Configs", "Конфиги");
@@ -207,6 +208,23 @@ public final class LocalizationManager {
         regUi("settings.theme", "Interface Theme", "Тема интерфейса");
         regUi("settings.language", "Interface Language", "Язык интерфейса");
 
+        // --- UI / Вкладка Binds ---
+        regUi("binds.button", "Binds", "Бинды");
+        regUi("binds.back", "Back", "Назад");
+        regUi("binds.title", "Binds", "Бинды");
+        regUi("binds.subtitle", "Bind keys to toggle modules or run chat commands", "Привязка клавиш к модулям и командам чата");
+        regUi("binds.add", "Add Bind", "Добавить бинд");
+        regUi("binds.empty_title", "No binds created yet", "Биндов пока нет");
+        regUi("binds.empty_sub", "Click + Add Bind above to create your first bind", "Нажмите «+ Добавить бинд» выше, чтобы создать первый");
+        regUi("binds.key", "Key", "Клавиша");
+        regUi("binds.action", "Action", "Действие");
+        regUi("binds.module", "Module", "Модуль");
+        regUi("binds.state", "State", "Режим");
+        regUi("binds.command", "Command", "Команда");
+        regUi("binds.command_placeholder", "/command or //wand", "/команда или //wand");
+        regUi("binds.action.toggle_module", "Toggle Module", "Переключить модуль");
+        regUi("binds.action.send_command", "Send Command", "Выполнить команду");
+
         // --- UI / Вкладка Configs ---
         regUi("configs.title", "Configs", "Конфиги");
         regUi("configs.auto_save", "Auto-save", "Автосохр.");
@@ -278,6 +296,18 @@ public final class LocalizationManager {
         regUi("hud_editor.defaults", "Defaults", "Сброс");
         regUi("hud_editor.cancel", "Cancel", "Отмена");
 
+        // --- ViewModel Editor ---
+        regUi("viewmodel.editor.main_hand", "Right Hand", "Основная");
+        regUi("viewmodel.editor.off_hand", "Left Hand", "Левая рука");
+        regUi("viewmodel.editor.cancel", "Cancel", "Отменить");
+        regUi("viewmodel.editor.reset", "Reset", "Сбросить");
+        regUi("viewmodel.editor.save", "Save", "Сохранить");
+        regUi("viewmodel.editor.unsaved_prompt",
+                "You have unsaved changes. Exit without saving?",
+                "Есть несохранённые изменения. Выйти без сохранения?");
+        regUi("viewmodel.editor.confirm_yes", "Yes", "Да");
+        regUi("viewmodel.editor.confirm_no", "Cancel", "Отмена");
+
         // --- Potions HUD секции ---
         regUi("potions.beneficial", "Beneficial", "Полезные");
         regUi("potions.harmful", "Harmful", "Вредные");
@@ -323,7 +353,9 @@ public final class LocalizationManager {
         MODULE_DESCS_RU.put("Make rain and snow thinner and more transparent for clear PvP visibility", "Делает дождь и снег тоньше и прозрачнее для лучшего обзора в PvP");
         MODULE_DESCS_RU.put("3D orbiting orbs and pulsing scan ring around combat target", "3D-сферы и эффекты вокруг текущей боевой цели");
         MODULE_DESCS_RU.put("Smooth glowing 3D motion ribbons behind player and projectiles", "Плавный светящийся 3D-шлейф за игроком и снарядами");
-        MODULE_DESCS_RU.put("Customize first-person hand position and held item scale", "Настройка позиции рук и размера предметов в первом лице");
+        MODULE_DESCS_RU.put("Shows worn armor durability on other players at each piece level", "Отображает прочность надетой брони других игроков на уровне каждого элемента");
+        MODULE_DESCS_RU.put("Soft glow or solid border outline around held items without covering textures", "Мягкое свечение или сплошная контурная обводка предметов в руках без перекрытия текстуры");
+        MODULE_DESCS_RU.put("Customize first-person hand position, swap, and visual editor", "Визуальная настройка позиции и масштаба рук и быстрая смена рук");
         // --- Описания модулей Optimization и Utilities ---
         MODULE_DESCS_RU.put("Toggle expensive animated textures, 3D books, beacon beams & item glint", "Отключает тяжёлые анимированные текстуры, книги, лучи маяка и блеск чар");
         MODULE_DESCS_RU.put("Distance-cull block entities, foliage, pots, seagrass, glass, doors, beds & more", "Отсечение далёких блок-сущностей, листвы, травы, стекла, дверей и кроватей");
@@ -333,6 +365,7 @@ public final class LocalizationManager {
         MODULE_DESCS_RU.put("Show live countdown timer badges above primed TNT entities", "Показывает обратный отсчёт в секундах над зажжённым ТНТ");
         MODULE_DESCS_RU.put("Emit dynamic light from held torches, lanterns, glowstone, and dropped items", "Динамический свет от факелов, фонарей и светящихся предметов в руках и на земле");
         MODULE_DESCS_RU.put("Inventory & chest RMB drag, Shift+LMB drag, and wheel item transfers", "Протягивание ПКМ по 1 предмету, Shift+ЛКМ и перенос колёсиком в сундуках");
+        MODULE_DESCS_RU.put("Hides your real username across chat, Tab, scoreboard, nametags, and HUD", "Скрывает реальный никнейм в чате, Tab, скорборде, над головой и в HUD");
         MODULE_DESCS_RU.put("Windows 3.1 16-color VGA dithering shader with optional 1992 PC lag simulation", "Ретро-шейдер Windows 3.1 (16 цветов + дизеринг) и эмуляция лагов 1992 г.");
         MODULE_DESCS_RU.put("Frustum/wall-cull hidden particles and deterministically cap excess particles", "Отсекает скрытые частицы и ограничивает плотные скопления без мерцания");
         MODULE_DESCS_RU.put("Throttle FPS when unfocused and optionally skip world render while minimized", "Ограничивает FPS в фоне и пропускает рендер мира при свёрнутом окне");
@@ -488,6 +521,7 @@ public final class LocalizationManager {
         SETTING_NAMES_RU.put("Smooth Zoom", "Плавный зум");
         SETTING_NAMES_RU.put("Speed", "Скорость");
         SETTING_NAMES_RU.put("Split Good & Bad", "Разделять эффекты");
+        SETTING_NAMES_RU.put("Spoof Name", "Подмена ника");
         SETTING_NAMES_RU.put("Stands Dist", "Дист. стоек");
         SETTING_NAMES_RU.put("Stars Intensity", "Яркость звёзд");
         SETTING_NAMES_RU.put("Start Zoom", "Начальный зум");
@@ -502,6 +536,14 @@ public final class LocalizationManager {
         SETTING_NAMES_RU.put("Workstations", "Верстаки и печи");
         SETTING_NAMES_RU.put("Workstations Dist", "Дист. печей");
         SETTING_NAMES_RU.put("Zoom Key", "Клавиша зума");
+        SETTING_NAMES_RU.put("Display Mode", "Формат");
+        SETTING_NAMES_RU.put("Color Coding", "Цвет от прочности");
+        SETTING_NAMES_RU.put("Glow Color", "Цвет свечения");
+        SETTING_NAMES_RU.put("Glow Intensity", "Яркость свечения");
+        SETTING_NAMES_RU.put("Glow Radius", "Радиус свечения");
+        SETTING_NAMES_RU.put("Third Person", "От 3-го лица");
+        SETTING_NAMES_RU.put("Editor", "Редактор");
+        SETTING_NAMES_RU.put("Swap Hands", "Поменять руки");
         SETTING_NAMES_RU.put("Enchant Color", "Цвет чар");
         SETTING_NAMES_RU.put("Particle Type", "Вид частиц");
         SETTING_NAMES_RU.put("Weather", "Погода");
@@ -517,6 +559,7 @@ public final class LocalizationManager {
         // --- Кнопки ActionSetting ---
         ACTION_LABELS_RU.put("Clean", "Очистить");
         ACTION_LABELS_RU.put("Open", "Открыть");
+        ACTION_LABELS_RU.put("Open Editor", "Открыть редактор");
 
         init();
     }

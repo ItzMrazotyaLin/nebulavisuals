@@ -7,6 +7,7 @@ import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
 import me.itzmr.nebulavisuals.render.engine2d.blur.KawaseBlur;
 import me.itzmr.nebulavisuals.render.engine2d.font.FontRenderer;
 import me.itzmr.nebulavisuals.render.engine2d.screen.ClickGuiScreen;
+import me.itzmr.nebulavisuals.render.engine2d.screen.ViewModelEditorScreen;
 import me.itzmr.nebulavisuals.render.engine2d.util.ColorUtil;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
@@ -29,7 +30,7 @@ public final class HudGlassHelper {
         if (client == null || client.world == null || client.player == null || client.getWindow() == null) {
             return true;
         }
-        if (client.options.hudHidden) {
+        if (client.options.hudHidden || client.currentScreen instanceof ViewModelEditorScreen) {
             return true;
         }
         return client.currentScreen != null

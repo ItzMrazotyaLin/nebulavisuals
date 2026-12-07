@@ -3,6 +3,8 @@ package me.itzmr.nebulavisuals.module.hud;
 import me.itzmr.nebulavisuals.module.BooleanSetting;
 import me.itzmr.nebulavisuals.module.ModeSetting;
 import me.itzmr.nebulavisuals.module.SliderSetting;
+import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
+import net.minecraft.client.MinecraftClient;
 
 import java.util.List;
 
@@ -52,5 +54,23 @@ public class NotificationsHudModule extends HudModule {
     public NotificationsHudModule() {
         super("Notifications HUD", "Sleek frosted glass toast notifications with slide animations", false, 0.995f, 0.990f, 1.25f);
         addSettings(style, animation, configActions, lowDurability, expiringEffects, moduleToggles, duration);
+    }
+
+    @Override
+    public void render(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        NotificationsRenderer.render(mc);
+    }
+
+    @Override
+    public void tick(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        NotificationsRenderer.onClientTick(mc);
+    }
+
+    @Override
+    public void resetState() {
+        super.resetState();
+        NotificationsRenderer.resetState();
     }
 }

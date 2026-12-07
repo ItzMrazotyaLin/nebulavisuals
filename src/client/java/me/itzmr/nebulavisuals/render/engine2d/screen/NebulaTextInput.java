@@ -22,6 +22,8 @@ public final class NebulaTextInput {
     private float caretTimer = 0.0f;
     private long lastClickMs = 0L;
     private int clickStreak = 0;
+    private float lastRenderTextSize = 12.2f;
+    private float lastRenderPadX = 14.0f;
 
     public NebulaTextInput(int maxLength) {
         this.maxLength = Math.max(1, maxLength);
@@ -64,6 +66,18 @@ public final class NebulaTextInput {
                        String placeholder, boolean errorFlash,
                        float cx, float cy, float scale, float alpha,
                        float canvasW, float canvasH, float mouseX) {
+        renderCompact(batch, x, y, w, h, placeholder, errorFlash, 12.2f, 14.0f, h * 0.5f,
+                cx, cy, scale, alpha, canvasW, canvasH, mouseX);
+    }
+
+    public void renderCompact(RenderBatch2D batch,
+                              float x, float y, float w, float h,
+                              String placeholder, boolean errorFlash,
+                              float textSize, float padX, float radius,
+                              float cx, float cy, float scale, float alpha,
+                              float canvasW, float canvasH, float mouseX) {
+        this.lastRenderTextSize = textSize;
+        this.lastRenderPadX = padX;
         if (draggingSelection) {
             cursorIndex = findCharIndexAtMouse(x, w, mouseX);
             caretTimer = 0.0f;
@@ -77,7 +91,7 @@ public final class NebulaTextInput {
                         ? ColorUtil.withAlpha(accent, 0.82f * alpha)
                         : ThemeManager.subtleBorder(alpha));
 
-        float rad = (h * 0.5f) * scale;
+        float rad = radius * scale;
         batch.drawRoundedRectWithOutline(
                 scaleCoord(x, cx, scale), scaleCoord(y, cy, scale),
                 w * scale, h * scale, rad,
@@ -85,22 +99,21 @@ public final class NebulaTextInput {
                 1.0f * scale, borderColor
         );
 
-        float textSize = 12.2f;
-        float padX = 14.0f;
         float clipX = x + padX;
-        float clipW = Math.max(20.0f, w - padX * 2.0f);
+        float clipW = Math.max(14.0f, w - padX * 2.0f);
         float textY = y + (h - FontRenderer.getHeight(textSize)) * 0.5f;
 
         String raw = text.toString();
         float cursorOffset = FontRenderer.getWidth(raw.substring(0, Math.min(cursorIndex, raw.length())), textSize);
         float scrollX = Math.max(0.0f, cursorOffset - (clipW - 6.0f));
         float drawTextX = clipX - scrollX;
+        float vPad = Math.min(4.0f, h * 0.18f);
 
         batch.beginScissor(
                 scaleCoord(clipX - 2.0f, cx, scale),
-                scaleCoord(y + 3.0f, cy, scale),
+                scaleCoord(y + 2.0f, cy, scale),
                 (clipW + 4.0f) * scale,
-                (h - 6.0f) * scale,
+                Math.max(4.0f, h - 4.0f) * scale,
                 canvasW, canvasH
         );
 
@@ -121,9 +134,9 @@ public final class NebulaTextInput {
                 float sx1 = drawTextX + FontRenderer.getWidth(raw.substring(0, s1), textSize);
                 batch.drawRoundedRect(
                         scaleCoord(sx0, cx, scale),
-                        scaleCoord(y + 7.0f, cy, scale),
+                        scaleCoord(y + vPad, cy, scale),
                         Math.max(2.0f, sx1 - sx0) * scale,
-                        (h - 14.0f) * scale,
+                        Math.max(4.0f, h - vPad * 2.0f) * scale,
                         3.0f * scale,
                         ColorUtil.withAlpha(accent, 0.35f * alpha)
                 );
@@ -140,9 +153,9 @@ public final class NebulaTextInput {
             float caretX = drawTextX + cursorOffset;
             batch.drawRect(
                     scaleCoord(caretX, cx, scale),
-                    scaleCoord(y + 8.0f, cy, scale),
+                    scaleCoord(y + vPad, cy, scale),
                     1.3f * scale,
-                    (h - 16.0f) * scale,
+                    Math.max(4.0f, h - vPad * 2.0f) * scale,
                     ColorUtil.withAlpha(accent, 0.95f * alpha)
             );
         }
@@ -329,9 +342,10 @@ public final class NebulaTextInput {
     }
 
     private int findCharIndexAtMouse(float fieldX, float fieldW, float mouseX) {
-        float textSize = 12.2f;
-        float clipX = fieldX + 14.0f;
-        float clipW = Math.max(20.0f, fieldW - 28.0f);
+        float textSize = this.lastRenderTextSize;
+        float padX = this.lastRenderPadX;
+        float clipX = fieldX + padX;
+        float clipW = Math.max(14.0f, fieldW - padX * 2.0f);
         String raw = text.toString();
         float cursorOffset = FontRenderer.getWidth(raw.substring(0, Math.min(cursorIndex, raw.length())), textSize);
         float scrollX = Math.max(0.0f, cursorOffset - (clipW - 6.0f));

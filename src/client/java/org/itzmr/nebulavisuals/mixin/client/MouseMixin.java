@@ -1,5 +1,6 @@
 package org.itzmr.nebulavisuals.mixin.client;
 
+import me.itzmr.nebulavisuals.config.BindManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
 import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
@@ -37,6 +38,7 @@ public class MouseMixin {
         }
         if (this.client.currentScreen == null && action == GLFW.GLFW_PRESS) {
             KeystrokesRenderer.onMouseClick(input.button());
+            BindManager.onMousePressed(input.button());
         }
         if (!(this.client.currentScreen instanceof ChatScreen)) {
             if (HudEditor.isDragging() || HudEditor.isResizing()) {

@@ -38,7 +38,7 @@ public class WorldMixin {
         }
         switch (module.getWeatherOverride()) {
             case AtmosphereModule.WEATHER_CLEAR -> cir.setReturnValue(0.0f);
-            case AtmosphereModule.WEATHER_RAIN, AtmosphereModule.WEATHER_THUNDER -> cir.setReturnValue(1.0f);
+            case AtmosphereModule.WEATHER_RAIN -> cir.setReturnValue(1.0f);
             default -> {}
         }
     }
@@ -54,7 +54,6 @@ public class WorldMixin {
         }
         switch (module.getWeatherOverride()) {
             case AtmosphereModule.WEATHER_CLEAR, AtmosphereModule.WEATHER_RAIN -> cir.setReturnValue(0.0f);
-            case AtmosphereModule.WEATHER_THUNDER -> cir.setReturnValue(1.0f);
             default -> {}
         }
     }

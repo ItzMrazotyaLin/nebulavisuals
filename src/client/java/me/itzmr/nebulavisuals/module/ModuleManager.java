@@ -22,15 +22,18 @@ import me.itzmr.nebulavisuals.module.utilities.FreelookModule;
 import me.itzmr.nebulavisuals.module.utilities.FullbrightModule;
 import me.itzmr.nebulavisuals.module.utilities.MouseTweaksModule;
 import me.itzmr.nebulavisuals.module.utilities.NoRenderModule;
+import me.itzmr.nebulavisuals.module.utilities.StreamerModeModule;
 import me.itzmr.nebulavisuals.module.utilities.TntTimerModule;
 import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
+import me.itzmr.nebulavisuals.module.visuals.ArmorDurabilityModule;
 import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
 import me.itzmr.nebulavisuals.module.visuals.BlockOverlayModule;
 import me.itzmr.nebulavisuals.module.visuals.ChinaHatModule;
 import me.itzmr.nebulavisuals.module.visuals.CustomEnchantModule;
 import me.itzmr.nebulavisuals.module.visuals.HitParticlesModule;
 import me.itzmr.nebulavisuals.module.visuals.HitboxesModule;
+import me.itzmr.nebulavisuals.module.visuals.ItemGlowModule;
 import me.itzmr.nebulavisuals.module.visuals.ItemPhysicsModule;
 import me.itzmr.nebulavisuals.module.visuals.JumpCirclesModule;
 import me.itzmr.nebulavisuals.module.visuals.KillEffectsModule;
@@ -83,6 +86,8 @@ public final class ModuleManager {
     private static CustomEnchantModule customEnchantModule;
     private static WorldParticleModule worldParticleModule;
     private static SixteenBitModule sixteenBitModule;
+    private static ArmorDurabilityModule armorDurabilityModule;
+    private static ItemGlowModule itemGlowModule;
     private static AutoSprintModule autoSprintModule;
     private static FreelookModule freelookModule;
     private static FullbrightModule fullbrightModule;
@@ -91,6 +96,7 @@ public final class ModuleManager {
     private static TntTimerModule tntTimerModule;
     private static DynamicLightsModule dynamicLightsModule;
     private static MouseTweaksModule mouseTweaksModule;
+    private static StreamerModeModule streamerModeModule;
     private static EntityCullingModule entityCullingModule;
     private static BlockCullingModule blockCullingModule;
     private static ParticlesOptimizerModule particlesOptimizerModule;
@@ -202,6 +208,12 @@ public final class ModuleManager {
         animationsModule = new AnimationsModule();
         register(animationsModule);
 
+        armorDurabilityModule = new ArmorDurabilityModule();
+        register(armorDurabilityModule);
+
+        itemGlowModule = new ItemGlowModule();
+        register(itemGlowModule);
+
         // 12-19. Utilities (AutoSprint, Freelook, Fullbright, NoRender, Zoom, TNT Timer, Dynamic Lights, Mouse Tweaks)
         autoSprintModule = new AutoSprintModule();
         register(autoSprintModule);
@@ -226,6 +238,9 @@ public final class ModuleManager {
 
         mouseTweaksModule = new MouseTweaksModule();
         register(mouseTweaksModule);
+
+        streamerModeModule = new StreamerModeModule();
+        register(streamerModeModule);
 
         // 18-23. Optimization (EntityCulling, BlockCulling, ParticlesOptimizer, AnimationsCulling, UnfocusMode, MemoryCleaner)
         entityCullingModule = new EntityCullingModule();
@@ -454,9 +469,24 @@ public final class ModuleManager {
         return mouseTweaksModule;
     }
 
+    public static StreamerModeModule getStreamerModeModule() {
+        if (!initialized) init();
+        return streamerModeModule;
+    }
+
     public static SixteenBitModule getSixteenBitModule() {
         if (!initialized) init();
         return sixteenBitModule;
+    }
+
+    public static ArmorDurabilityModule getArmorDurabilityModule() {
+        if (!initialized) init();
+        return armorDurabilityModule;
+    }
+
+    public static ItemGlowModule getItemGlowModule() {
+        if (!initialized) init();
+        return itemGlowModule;
     }
 
     public static void register(VisualModule module) {
@@ -474,6 +504,18 @@ public final class ModuleManager {
     public static List<HudModule> getHudModules() {
         if (!initialized) init();
         return Collections.unmodifiableList(HUD_MODULES);
+    }
+
+    public static void resetHudStates() {
+        if (!initialized) {
+            return;
+        }
+        for (HudModule hud : HUD_MODULES) {
+            hud.resetState();
+        }
+        if (crosshairModule != null) {
+            crosshairModule.resetState();
+        }
     }
 
     public static List<VisualModule> getByCategory(Category category) {

@@ -14,10 +14,12 @@ import me.itzmr.nebulavisuals.module.ModeSetting;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.Setting;
 import me.itzmr.nebulavisuals.module.SliderSetting;
+import me.itzmr.nebulavisuals.module.StringSetting;
 import me.itzmr.nebulavisuals.module.VisualModule;
 import me.itzmr.nebulavisuals.module.hud.HudModule;
 import me.itzmr.nebulavisuals.module.hud.NotificationsHudModule;
 import me.itzmr.nebulavisuals.module.visuals.AtmosphereModule;
+import me.itzmr.nebulavisuals.module.visuals.ViewModelModule;
 import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
@@ -662,6 +664,7 @@ public final class ConfigManager {
 
     private static void resetAllToDefaults() {
         ClientSettings.resetToDefaults();
+        BindManager.clear();
         for (HudModule hm : ModuleManager.getHudModules()) {
             hm.resetHudToDefault();
         }
@@ -761,6 +764,23 @@ public final class ConfigManager {
                     return true;
                 }
             }
+            if (m instanceof ViewModelModule) {
+                String[] vmKeys = {"Main Hand X", "Main Hand Y", "Main Hand Scale", "Off Hand X", "Off Hand Y", "Off Hand Scale"};
+                for (String k : vmKeys) {
+                    expectedSettingNames.add(k);
+                    JsonElement vmEl = modSettings.get(k);
+                    if (vmEl == null || !vmEl.isJsonPrimitive() || !vmEl.getAsJsonPrimitive().isNumber()) {
+                        return true;
+                    }
+                    double val = vmEl.getAsDouble();
+                    if (!Double.isFinite(val)) {
+                        return true;
+                    }
+                    if (k.endsWith("Scale") && (val < ViewModelModule.MIN_SCALE || val > ViewModelModule.MAX_SCALE)) {
+                        return true;
+                    }
+                }
+            }
             if (!modSettings.keySet().equals(expectedSettingNames)) {
                 return true;
             }
@@ -784,6 +804,10 @@ public final class ConfigManager {
                 }
             }
         }
+        if (!root.has("binds") || !root.get("binds").isJsonArray()
+                || !BindManager.isValidJsonArray(root.getAsJsonArray("binds"))) {
+            return true;
+        }
         return !modulesObj.keySet().equals(expectedModuleNames);
     }
 
@@ -794,7 +818,7 @@ public final class ConfigManager {
         if (setting instanceof SliderSetting || setting instanceof KeybindSetting) {
             return el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber();
         }
-        if (setting instanceof ModeSetting) {
+        if (setting instanceof ModeSetting || setting instanceof StringSetting) {
             return el.isJsonPrimitive() && el.getAsJsonPrimitive().isString();
         }
         if (setting instanceof ColorSetting) {
@@ -884,6 +908,9 @@ public final class ConfigManager {
                 } else if (s instanceof ModeSetting ms) {
                     String val = useDefaults ? ms.getDefaultValue() : ms.getValue();
                     modSettings.addProperty(ms.getName(), val);
+                } else if (s instanceof StringSetting strSetting) {
+                    String val = useDefaults ? strSetting.getDefaultValue() : strSetting.getValue();
+                    modSettings.addProperty(strSetting.getName(), val != null ? val : "");
                 } else if (s instanceof KeybindSetting ks) {
                     Integer val = useDefaults ? ks.getDefaultValue() : ks.getKeyCode();
                     modSettings.addProperty(ks.getName(), val != null ? val : KeybindSetting.UNBOUND);
@@ -896,10 +923,21 @@ public final class ConfigManager {
                     modSettings.add(cs.getName(), colorObj);
                 }
             }
+            if (m instanceof ViewModelModule vm) {
+                modSettings.addProperty("Main Hand X", useDefaults ? 0.0 : vm.getMainHandX());
+                modSettings.addProperty("Main Hand Y", useDefaults ? 0.0 : vm.getMainHandY());
+                modSettings.addProperty("Main Hand Scale", useDefaults ? 1.0 : vm.getMainHandScale());
+                modSettings.addProperty("Off Hand X", useDefaults ? 0.0 : vm.getOffHandX());
+                modSettings.addProperty("Off Hand Y", useDefaults ? 0.0 : vm.getOffHandY());
+                modSettings.addProperty("Off Hand Scale", useDefaults ? 1.0 : vm.getOffHandScale());
+            }
             modObj.add("settings", modSettings);
             modulesObj.add(m.getName(), modObj);
         }
         root.add("modules", modulesObj);
+
+        // 4. Пользовательские бинды (вкладка Binds)
+        root.add("binds", useDefaults ? new com.google.gson.JsonArray() : BindManager.toJsonArray());
 
         return root;
     }
@@ -1009,6 +1047,10 @@ public final class ConfigManager {
                         applyAtmosphereModuleSnapshot(atm, modObj);
                         continue;
                     }
+                    if (m instanceof ViewModelModule vm) {
+                        applyViewModelModuleSnapshot(vm, modObj);
+                        continue;
+                    }
                     if (modObj.has("settings") && modObj.get("settings").isJsonObject()) {
                         JsonObject modSettings = modObj.getAsJsonObject("settings");
                         for (Setting<?> s : m.getSettings()) {
@@ -1023,6 +1065,13 @@ public final class ConfigManager {
                         }
                     }
                 }
+            }
+
+            // 4. Пользовательские бинды (вкладка Binds)
+            if (root.has("binds") && root.get("binds").isJsonArray()) {
+                BindManager.fromJsonArray(root.getAsJsonArray("binds"));
+            } else {
+                BindManager.clear();
             }
         } finally {
             isLoading = false;
@@ -1108,6 +1157,46 @@ public final class ConfigManager {
         }
     }
 
+    private static void applyViewModelModuleSnapshot(ViewModelModule vm, JsonObject modObj) {
+        vm.resetTransformsToDefault();
+        JsonObject modSettings = modObj.has("settings") && modObj.get("settings").isJsonObject()
+                ? modObj.getAsJsonObject("settings")
+                : null;
+        if (modSettings == null) {
+            return;
+        }
+        for (Setting<?> s : vm.getSettings()) {
+            if (s instanceof ActionSetting) {
+                continue;
+            }
+            JsonElement el = findIgnoreCaseElement(modSettings, s.getName());
+            if (el != null && !el.isJsonNull()) {
+                applySettingValue(s, el);
+            }
+        }
+        double legacyScale = 1.0;
+        JsonElement legacyScaleEl = findIgnoreCaseElement(modSettings, "Item Scale");
+        if (legacyScaleEl != null && legacyScaleEl.isJsonPrimitive() && legacyScaleEl.getAsJsonPrimitive().isNumber()) {
+            legacyScale = legacyScaleEl.getAsDouble();
+        }
+        double mainX = ViewModelModule.sanitizeClamp(readDoubleOr(modSettings, "Main Hand X", 0.0), ViewModelModule.MIN_OFFSET_X, ViewModelModule.MAX_OFFSET_X, 0.0f);
+        double mainY = ViewModelModule.sanitizeClamp(readDoubleOr(modSettings, "Main Hand Y", 0.0), ViewModelModule.MIN_OFFSET_Y, ViewModelModule.MAX_OFFSET_Y, 0.0f);
+        double mainScale = ViewModelModule.sanitizeClamp(readDoubleOr(modSettings, "Main Hand Scale", legacyScale), ViewModelModule.MIN_SCALE, ViewModelModule.MAX_SCALE, 1.0f);
+        double offX = ViewModelModule.sanitizeClamp(readDoubleOr(modSettings, "Off Hand X", 0.0), ViewModelModule.MIN_OFFSET_X, ViewModelModule.MAX_OFFSET_X, 0.0f);
+        double offY = ViewModelModule.sanitizeClamp(readDoubleOr(modSettings, "Off Hand Y", 0.0), ViewModelModule.MIN_OFFSET_Y, ViewModelModule.MAX_OFFSET_Y, 0.0f);
+        double offScale = ViewModelModule.sanitizeClamp(readDoubleOr(modSettings, "Off Hand Scale", legacyScale), ViewModelModule.MIN_SCALE, ViewModelModule.MAX_SCALE, 1.0f);
+        vm.setMainHandTransform(mainX, mainY, mainScale);
+        vm.setOffHandTransform(offX, offY, offScale);
+    }
+
+    private static double readDoubleOr(JsonObject obj, String key, double fallback) {
+        JsonElement el = findIgnoreCaseElement(obj, key);
+        if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) {
+            return el.getAsDouble();
+        }
+        return fallback;
+    }
+
     private static void applySettingValue(Setting<?> setting, JsonElement el) {
         try {
             if (setting instanceof BooleanSetting bs && el.isJsonPrimitive() && el.getAsJsonPrimitive().isBoolean()) {
@@ -1129,10 +1218,13 @@ public final class ConfigManager {
                         case "Crown", "Phantom Box" -> "Orbs";
                         case "Fall & Fade" -> "Ragdoll Launch";
                         case "Ascension" -> "Soul Rise";
+                        case "Thunder" -> AtmosphereModule.WEATHER_RAIN;
                         default -> ms.getDefaultValue();
                     };
                     ms.setValue(ms.getModes().contains(mapped) ? mapped : ms.getDefaultValue());
                 }
+            } else if (setting instanceof StringSetting strSetting && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                strSetting.setValue(el.getAsString());
             } else if (setting instanceof KeybindSetting ks && el.isJsonPrimitive()) {
                 JsonPrimitive prim = el.getAsJsonPrimitive();
                 if (prim.isNumber()) {

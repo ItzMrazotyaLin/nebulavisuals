@@ -22,6 +22,7 @@ import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
+import org.itzmr.nebulavisuals.client.NebulavisualsClient;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,6 +107,11 @@ public class NebulaTitleScreen extends NebulaScreen {
 
     @Override
     protected void onInit() {
+        ThemeManager.invalidateBlur();
+        if (client == null || client.player == null || client.world == null) {
+            NebulavisualsClient.onDisconnectOrWorldUnload();
+        }
+        activeBlurTex = 0;
         AltManager.tryRestoreLastSessionOnBoot();
         if (greetingIndex < 0) {
             greetingIndex = ThreadLocalRandom.current().nextInt(GREETING_TEMPLATES.length);

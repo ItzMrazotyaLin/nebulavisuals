@@ -4,6 +4,7 @@ import me.itzmr.nebulavisuals.config.ClientSettings;
 import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.WatermarkModule;
+import me.itzmr.nebulavisuals.module.utilities.StreamerModeModule;
 import me.itzmr.nebulavisuals.render.engine2d.NebulaRenderEngine;
 import me.itzmr.nebulavisuals.render.engine2d.animation.AnimationEngine;
 import me.itzmr.nebulavisuals.render.engine2d.batch.RenderBatch2D;
@@ -59,6 +60,21 @@ public final class WatermarkRenderer {
     private static float fadeAlpha = 1.0f;
 
     private WatermarkRenderer() {}
+
+    public static void tick(MinecraftClient client) {
+        if (client == null || client.player == null || client.world == null) {
+            return;
+        }
+    }
+
+    public static void resetState() {
+        SEGMENTS.clear();
+        lastTimeNs = 0L;
+        smoothWidth = -1.0f;
+        smoothX = -1.0f;
+        smoothY = -1.0f;
+        fadeAlpha = 0.0f;
+    }
 
     public static void render(MinecraftClient client) {
         if (client == null || client.world == null || client.player == null || client.getWindow() == null) {
@@ -512,7 +528,7 @@ public final class WatermarkRenderer {
             String username = (client.getSession() != null && client.getSession().getUsername() != null)
                     ? client.getSession().getUsername()
                     : "Player";
-            SEGMENTS.add(username);
+            SEGMENTS.add(StreamerModeModule.spoofString(username));
         }
 
         if (module.showServer.getValue()) {

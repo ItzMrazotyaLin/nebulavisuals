@@ -2,6 +2,8 @@ package me.itzmr.nebulavisuals.module.hud;
 
 import me.itzmr.nebulavisuals.module.BooleanSetting;
 import me.itzmr.nebulavisuals.module.SliderSetting;
+import me.itzmr.nebulavisuals.render.hud.TargetHudRenderer;
+import net.minecraft.client.MinecraftClient;
 
 /**
  * HUD-модуль TargetHUD: перетаскиваемая стеклянная карточка с аватаром цели,
@@ -38,5 +40,23 @@ public class TargetHudModule extends HudModule {
                 showStatus,
                 smoothSpeed
         );
+    }
+
+    @Override
+    public void render(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        TargetHudRenderer.render(mc);
+    }
+
+    @Override
+    public void tick(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        TargetHudRenderer.tick(mc);
+    }
+
+    @Override
+    public void resetState() {
+        super.resetState();
+        TargetHudRenderer.resetState();
     }
 }

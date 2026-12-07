@@ -3,6 +3,7 @@ package me.itzmr.nebulavisuals.module.hud;
 import me.itzmr.nebulavisuals.config.ConfigManager;
 import me.itzmr.nebulavisuals.module.Category;
 import me.itzmr.nebulavisuals.module.VisualModule;
+import net.minecraft.client.MinecraftClient;
 
 /**
  * Базовый класс перетаскиваемого HUD-модуля Nebula Visuals.
@@ -140,5 +141,18 @@ public abstract class HudModule extends VisualModule {
 
     public float getLastHeight() {
         return lastHeight;
+    }
+
+    public void render(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+    }
+
+    public void tick(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+    }
+
+    public void resetState() {
+        this.lastCanvasW = -1.0f;
+        this.lastCanvasH = -1.0f;
     }
 }

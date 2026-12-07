@@ -53,6 +53,12 @@ public class BossBarHudMixin {
     @Inject(method = "render", at = @At("HEAD"))
     private void nebulavisuals$translateBossBarBegin(DrawContext context, CallbackInfo ci) {
         nebula$pushedMatrix = false;
+        if (this.client == null || this.client.player == null || this.client.world == null) {
+            nebula$offsetInitialized = false;
+            nebula$smoothOffsetX = 0.0f;
+            nebula$smoothOffsetY = 0.0f;
+            return;
+        }
         if (context == null || bossBars == null || bossBars.isEmpty()) {
             return;
         }

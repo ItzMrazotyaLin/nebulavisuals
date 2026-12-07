@@ -3,7 +3,9 @@ package org.itzmr.nebulavisuals.client;
 import me.itzmr.nebulavisuals.alt.AltManager;
 import me.itzmr.nebulavisuals.config.ConfigManager;
 import me.itzmr.nebulavisuals.config.LocalizationManager;
+import me.itzmr.nebulavisuals.config.ThemeManager;
 import me.itzmr.nebulavisuals.module.ModuleManager;
+import me.itzmr.nebulavisuals.module.hud.HudModule;
 import me.itzmr.nebulavisuals.module.optimization.BlockCullingModule;
 import me.itzmr.nebulavisuals.module.optimization.CullingHelper;
 import me.itzmr.nebulavisuals.module.optimization.EntityCullingModule;
@@ -14,6 +16,7 @@ import me.itzmr.nebulavisuals.module.utilities.ZoomModule;
 import me.itzmr.nebulavisuals.render.engine2d.AnimatedScreenAccess;
 import me.itzmr.nebulavisuals.render.engine2d.screen.ClickGuiScreen;
 import me.itzmr.nebulavisuals.render.engine3d.NebulaRender3DEngine;
+import me.itzmr.nebulavisuals.render.hud.HudEditor;
 import me.itzmr.nebulavisuals.render.hud.NotificationsRenderer;
 import me.itzmr.nebulavisuals.render.hud.TargetHudRenderer;
 import me.itzmr.nebulavisuals.util.EntityVisibilityUtil;
@@ -24,14 +27,17 @@ import me.itzmr.nebulavisuals.render.visuals.HitParticlesRenderer;
 import me.itzmr.nebulavisuals.render.visuals.HitboxesRenderer;
 import me.itzmr.nebulavisuals.render.visuals.JumpCirclesRenderer;
 import me.itzmr.nebulavisuals.render.visuals.KillEffectsRenderer;
+import me.itzmr.nebulavisuals.render.visuals.MotionBlurRenderer;
 import me.itzmr.nebulavisuals.render.visuals.PredictionsRenderer;
 import me.itzmr.nebulavisuals.render.visuals.TargetEspRenderer;
+import me.itzmr.nebulavisuals.render.visuals.TntTimerRenderer;
 import me.itzmr.nebulavisuals.render.visuals.TrailsRenderer;
 import me.itzmr.nebulavisuals.render.visuals.WorldParticleRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
@@ -69,6 +75,9 @@ public class NebulavisualsClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             ConfigManager.shutdown();
         });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            onDisconnectOrWorldUnload();
+        });
 
         // Трекинг атакуемых игроков для легитной видимости, TargetHUD и спавн 3D-частиц HitParticles
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
@@ -103,12 +112,19 @@ public class NebulavisualsClient implements ClientModInitializer {
 
         // Обработка нажатия кейбинда и логики модулей в тиках клиента
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.world == null) {
+            if (client.world == null || client.player == null) {
                 EntityVisibilityUtil.clearAll();
+            } else {
+                for (HudModule hud : ModuleManager.getHudModules()) {
+                    hud.tick(client);
+                }
+                if (ModuleManager.getCrosshairModule() != null) {
+                    ModuleManager.getCrosshairModule().tick(client);
+                }
             }
             JumpCirclesRenderer.onClientTick(client);
             KillEffectsRenderer.onClientTick(client);
-        WorldParticleRenderer.onClientTick(client);
+            WorldParticleRenderer.onClientTick(client);
             AtmosphereRenderer.onClientTick(client);
             AutoSprintModule.onClientTick(client);
             FreelookModule.onClientTick(client);
@@ -117,7 +133,6 @@ public class NebulavisualsClient implements ClientModInitializer {
             BlockCullingModule.onClientTick(client);
             CullingHelper.onClientTick(client);
             MemoryCleanerModule.onClientTick(client);
-            NotificationsRenderer.onClientTick(client);
             ConfigManager.onClientTick();
             while (clickGuiKey.wasPressed()) {
                 if (client.currentScreen == null
@@ -126,5 +141,19 @@ public class NebulavisualsClient implements ClientModInitializer {
                 }
             }
         });
+    }
+
+    /**
+     * Полностью очищает KawaseBlur FBO и сбрасывает временные кэши/анимации всех HUD-элементов
+     * при отключении от мира/сервера, кике или возврате в главное меню.
+     */
+    public static void onDisconnectOrWorldUnload() {
+        ThemeManager.invalidateBlur();
+        MotionBlurRenderer.resetHistory();
+        EntityVisibilityUtil.clearAll();
+        HudEditor.resetState();
+        ModuleManager.resetHudStates();
+        PredictionsRenderer.resetState();
+        TntTimerRenderer.resetState();
     }
 }

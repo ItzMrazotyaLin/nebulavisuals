@@ -83,7 +83,8 @@ public final class HudEditor {
     }
 
     public static boolean onMousePressed(MinecraftClient client, int button) {
-        if (client == null || client.getWindow() == null || !(client.currentScreen instanceof ChatScreen) || button != 0) {
+        if (client == null || client.player == null || client.world == null
+                || client.getWindow() == null || !(client.currentScreen instanceof ChatScreen) || button != 0) {
             return false;
         }
 
@@ -180,7 +181,8 @@ public final class HudEditor {
     }
 
     public static boolean onMouseScroll(MinecraftClient client, double vertical) {
-        if (client == null || !(client.currentScreen instanceof ChatScreen)
+        if (client == null || client.player == null || client.world == null
+                || !(client.currentScreen instanceof ChatScreen)
                 || activeResizeModule == null || !activeResizeModule.isEnabled()) {
             return false;
         }
@@ -210,8 +212,22 @@ public final class HudEditor {
         draggingResizeHandle = false;
     }
 
+    public static void resetState() {
+        draggingModule = null;
+        activeResizeModule = null;
+        draggingResizeHandle = false;
+        hoveredResizeTarget = null;
+        resizeHoverAnim = 0.0f;
+        activeSnapLineX = null;
+        activeSnapLineY = null;
+        lastOverlayNs = 0L;
+    }
+
     public static void beginFrame(MinecraftClient client) {
-        if (client == null || client.getWindow() == null) return;
+        if (client == null || client.player == null || client.world == null || client.getWindow() == null) {
+            resetState();
+            return;
+        }
         int fbW = Math.max(1, client.getWindow().getFramebufferWidth());
         int fbH = Math.max(1, client.getWindow().getFramebufferHeight());
         float uiScale = NebulaScreen.computeHudBaseScale(fbW, fbH);
@@ -219,7 +235,8 @@ public final class HudEditor {
     }
 
     public static void renderStandaloneOverlays(MinecraftClient client) {
-        if (client == null || client.getWindow() == null || !(client.currentScreen instanceof ChatScreen)) {
+        if (client == null || client.player == null || client.world == null
+                || client.getWindow() == null || !(client.currentScreen instanceof ChatScreen)) {
             return;
         }
         if (!NebulaRenderEngine.isInitialized()) {

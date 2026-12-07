@@ -239,11 +239,16 @@ public final class PredictionsRenderer {
         }
     }
 
+    public static void resetState() {
+        hasLandingBadge = false;
+    }
+
     /**
      * Рисует компактный плавающий бейдж времени полёта ({@code 1.2s}) поверх 2D-HUD в точке падения.
      */
     public static void renderFlightBadgeOverlay(MinecraftClient client) {
-        if (!hasLandingBadge || client == null || client.getWindow() == null || client.options.hudHidden || client.currentScreen != null) {
+        if (!hasLandingBadge || client == null || client.player == null || client.world == null
+                || client.getWindow() == null || client.options.hudHidden || client.currentScreen != null) {
             return;
         }
         PredictionsModule module = ModuleManager.getPredictionsModule();

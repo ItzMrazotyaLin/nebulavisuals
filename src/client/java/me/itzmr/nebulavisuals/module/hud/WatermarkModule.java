@@ -2,6 +2,8 @@ package me.itzmr.nebulavisuals.module.hud;
 
 import me.itzmr.nebulavisuals.module.BooleanSetting;
 import me.itzmr.nebulavisuals.module.ModeSetting;
+import me.itzmr.nebulavisuals.render.hud.WatermarkRenderer;
+import net.minecraft.client.MinecraftClient;
 
 import java.util.List;
 
@@ -71,5 +73,23 @@ public class WatermarkModule extends HudModule {
                 showSystemTime,
                 avoidBossBars
         );
+    }
+
+    @Override
+    public void render(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        WatermarkRenderer.render(mc);
+    }
+
+    @Override
+    public void tick(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        WatermarkRenderer.tick(mc);
+    }
+
+    @Override
+    public void resetState() {
+        super.resetState();
+        WatermarkRenderer.resetState();
     }
 }

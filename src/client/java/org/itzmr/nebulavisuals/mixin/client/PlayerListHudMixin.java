@@ -3,14 +3,17 @@ package org.itzmr.nebulavisuals.mixin.client;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import me.itzmr.nebulavisuals.module.ModuleManager;
 import me.itzmr.nebulavisuals.module.hud.WatermarkModule;
+import me.itzmr.nebulavisuals.module.utilities.StreamerModeModule;
 import me.itzmr.nebulavisuals.module.visuals.AnimationsModule;
 import me.itzmr.nebulavisuals.render.engine2d.PlayerListHudAccess;
 import me.itzmr.nebulavisuals.render.engine2d.screen.NebulaScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.PlayerListHud;
+import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ColorHelper;
 import net.minecraft.util.math.MathHelper;
@@ -23,6 +26,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 /**
@@ -63,6 +67,15 @@ public class PlayerListHudMixin implements PlayerListHudAccess {
     @Override
     public float nebulavisuals$getTabAlpha() {
         return this.nebulavisuals$tabAlpha;
+    }
+
+    @Inject(method = "getPlayerName", at = @At("RETURN"), cancellable = true)
+    private void nebulavisuals$spoofTabPlayerName(PlayerListEntry entry, CallbackInfoReturnable<Text> cir) {
+        Text original = cir.getReturnValue();
+        Text spoofed = StreamerModeModule.spoofText(original);
+        if (spoofed != original) {
+            cir.setReturnValue(spoofed);
+        }
     }
 
     @Inject(method = "render", at = @At("HEAD"))

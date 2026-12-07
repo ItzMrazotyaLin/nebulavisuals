@@ -31,6 +31,11 @@ public final class TntTimerRenderer {
 
     private TntTimerRenderer() {}
 
+    public static void resetState() {
+        INITIAL_FUSES.clear();
+        pruneTick = 0;
+    }
+
     public static void renderOverlays(MinecraftClient client) {
         if (client == null || client.world == null || client.player == null || client.getWindow() == null) {
             INITIAL_FUSES.clear();

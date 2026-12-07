@@ -1,6 +1,8 @@
 package me.itzmr.nebulavisuals.module.hud;
 
 import me.itzmr.nebulavisuals.module.BooleanSetting;
+import me.itzmr.nebulavisuals.render.hud.KeystrokesRenderer;
+import net.minecraft.client.MinecraftClient;
 
 /**
  * HUD-модуль Keystrokes: минималистичный стеклянный виджет нажатий клавиш
@@ -30,5 +32,23 @@ public class KeystrokesModule extends HudModule {
                 showSpace,
                 showCps
         );
+    }
+
+    @Override
+    public void render(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        KeystrokesRenderer.render(mc);
+    }
+
+    @Override
+    public void tick(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        KeystrokesRenderer.tick(mc);
+    }
+
+    @Override
+    public void resetState() {
+        super.resetState();
+        KeystrokesRenderer.resetState();
     }
 }
